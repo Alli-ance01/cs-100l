@@ -57,62 +57,94 @@ export function useTimetableData(): TimetableDataState {
     let settled = 0;
     const markSettled = () => {
       settled += 1;
-      if (settled >= 4) setLoading(false);
+      if (settled >= 3) setLoading(false);
     };
 
-    const unsubCourses = onSnapshot(collection(db, "courses"), (snap) => {
-      setCourses(
-        snap.docs
-          .map((d) => ({ id: d.id, ...(d.data() as Omit<Course, "id">) }))
-          .sort((a, b) => a.code.localeCompare(b.code))
-      );
-      markSettled();
-    });
+    const safetyTimer = setTimeout(() => setLoading(false), 4500);
 
-    const unsubVenues = onSnapshot(collection(db, "venues"), (snap) => {
-      setVenues(
-        snap.docs
-          .map((d) => ({ id: d.id, ...(d.data() as Omit<Venue, "id">) }))
-          .sort((a, b) => a.name.localeCompare(b.name))
-      );
-      markSettled();
-    });
+    const onErr = (err: unknown) => {
+      console.warn("Firestore listener error:", err);
+      setLoading(false);
+    };
 
-    const unsubSlots = onSnapshot(collection(db, "scheduleSlots"), (snap) => {
-      setSlots(
-        snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ScheduleSlot, "id">) }))
-      );
-      markSettled();
-    });
+    const unsubCourses = onSnapshot(
+      collection(db, "courses"),
+      (snap) => {
+        setCourses(
+          snap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<Course, "id">) }))
+            .sort((a, b) => a.code.localeCompare(b.code))
+        );
+        markSettled();
+      },
+      onErr
+    );
 
-    const unsubOverrides = onSnapshot(collection(db, "dayOverrides"), (snap) => {
-      setOverrides(
-        snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<DayOverride, "id">) }))
-      );
-      markSettled();
-    });
+    const unsubVenues = onSnapshot(
+      collection(db, "venues"),
+      (snap) => {
+        setVenues(
+          snap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<Venue, "id">) }))
+            .sort((a, b) => a.name.localeCompare(b.name))
+        );
+        markSettled();
+      },
+      onErr
+    );
 
-    const unsubImpromptu = onSnapshot(collection(db, "impromptuSessions"), (snap) => {
-      setImpromptu(
-        snap.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<ImpromptuSession, "id">),
-        }))
-      );
-    });
+    const unsubSlots = onSnapshot(
+      collection(db, "scheduleSlots"),
+      (snap) => {
+        setSlots(
+          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ScheduleSlot, "id">) }))
+        );
+        markSettled();
+      },
+      onErr
+    );
+
+    const unsubOverrides = onSnapshot(
+      collection(db, "dayOverrides"),
+      (snap) => {
+        setOverrides(
+          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<DayOverride, "id">) }))
+        );
+        markSettled();
+      },
+      onErr
+    );
+
+    const unsubImpromptu = onSnapshot(
+      collection(db, "impromptuSessions"),
+      (snap) => {
+        setImpromptu(
+          snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<ImpromptuSession, "id">),
+          }))
+        );
+      },
+      onErr
+    );
 
     const alertsQuery = query(
       collection(db, "alerts"),
       orderBy("createdAt", "desc"),
       limit(40)
     );
-    const unsubAlerts = onSnapshot(alertsQuery, (snap) => {
-      setAlerts(
-        snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AlertItem, "id">) }))
-      );
-    });
+    const unsubAlerts = onSnapshot(
+      alertsQuery,
+      (snap) => {
+        setAlerts(
+          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AlertItem, "id">) }))
+        );
+      },
+      onErr
+    );
 
     return () => {
+      clearTimeout(safetyTimer);
       unsubCourses();
       unsubVenues();
       unsubSlots();

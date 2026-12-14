@@ -1,4 +1,4 @@
-const CACHE_NAME = "cs100l-shell-v1";
+const CACHE_NAME = "cs100l-shell-v2";
 const SHELL_URLS = ["/", "/updates", "/venues", "/manifest.json"];
 
 self.addEventListener("install", (event) => {
@@ -39,7 +39,15 @@ self.addEventListener("fetch", (event) => {
         }
         return response;
       })
-      .catch(() => caches.match(event.request).then((cached) => cached || caches.match("/")))
+      .catch(() =>
+        caches.match(event.request).then((cached) => {
+          if (cached) return cached;
+          if (event.request.mode === "navigate") {
+            return caches.match("/");
+          }
+          return Response.error();
+        })
+      )
   );
 });
 
