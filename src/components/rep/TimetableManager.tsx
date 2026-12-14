@@ -70,6 +70,19 @@ export function TimetableManager({ courses, venues, slots }: TimetableManagerPro
     await deleteDoc(doc(client.db, "scheduleSlots", slotId));
   };
 
+  const handleDeleteCourse = async (courseId: string) => {
+    const client = getFirebaseClient();
+    if (!client) return;
+    await deleteDoc(doc(client.db, "courses", courseId));
+  };
+
+  const loadCourseForEdit = (c: Course) => {
+    setCode(c.code);
+    setTitle(c.title);
+    setLecturer(c.lecturer);
+    setIsElective(c.isElective);
+  };
+
   const courseMap = new Map(courses.map((c) => [c.id, c]));
   const venueMap = new Map(venues.map((v) => [v.id, v]));
 
@@ -200,6 +213,45 @@ export function TimetableManager({ courses, venues, slots }: TimetableManagerPro
           <Plus className="h-3.5 w-3.5" /> Add Slot
         </button>
       </form>
+
+      {/* Existing Courses */}
+      <div className="space-y-2">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+          Courses ({courses.length}) — tap to edit
+        </h3>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {courses.map((c) => (
+            <div
+              key={c.id}
+              className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs"
+            >
+              <button
+                type="button"
+                onClick={() => loadCourseForEdit(c)}
+                className="min-w-0 flex-1 text-left"
+              >
+                <div className="font-extrabold text-slate-900">
+                  {c.code}{" "}
+                  {c.isElective ? (
+                    <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                      Elective
+                    </span>
+                  ) : null}
+                </div>
+                <div className="truncate text-slate-500">{c.title}</div>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDeleteCourse(c.id)}
+                className="ml-2 rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                aria-label={`Delete ${c.code}`}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
 
       {/* Existing Slots */}
       <div className="space-y-2">

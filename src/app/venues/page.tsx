@@ -5,9 +5,11 @@ import { useMemo, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { FirebaseSetupBanner } from "@/components/FirebaseSetupBanner";
 import { useTimetableData } from "@/hooks/useTimetableData";
+import { useUnreadAlerts } from "@/hooks/useUnreadAlerts";
 
 export default function VenuesPage() {
   const data = useTimetableData();
+  const { unreadCount } = useUnreadAlerts(data.alerts);
   const [queryText, setQueryText] = useState("");
 
   const filtered = useMemo(() => {
@@ -31,7 +33,7 @@ export default function VenuesPage() {
   }
 
   return (
-    <AppShell isOnline={data.isOnline} alertCount={data.alerts.length}>
+    <AppShell isOnline={data.isOnline} unreadAlertCount={unreadCount}>
       <div className="space-y-4">
         <div>
           <h1 className="text-lg font-extrabold tracking-tight text-slate-900">

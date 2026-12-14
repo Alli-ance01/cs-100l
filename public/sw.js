@@ -1,4 +1,4 @@
-const CACHE_NAME = "cs100l-shell-v2";
+const CACHE_NAME = "cs100l-shell-v3";
 const SHELL_URLS = ["/", "/updates", "/venues", "/manifest.json"];
 
 self.addEventListener("install", (event) => {
@@ -68,17 +68,31 @@ self.addEventListener("push", (event) => {
     }
   }
 
+  const options = {
+    body: payload.body,
+    icon: "/icons/icon-192.png",
+    badge: "/icons/badge-96.png",
+    tag: payload.tag || "cs100l-update",
+    renotify: true,
+    requireInteraction: Boolean(payload.urgent),
+    silent: false,
+    vibrate: payload.urgent ? [250, 100, 250, 100, 250] : [180, 80, 180],
+    timestamp: Date.now(),
+    data: { url: payload.url || "/" },
+  };
+
   event.waitUntil(
-    self.registration.showNotification(payload.title, {
-      body: payload.body,
-      icon: "/icons/icon-192.svg",
-      badge: "/icons/icon-192.svg",
-      tag: payload.tag || "cs100l-update",
-      renotify: true,
-      requireInteraction: Boolean(payload.urgent),
-      vibrate: payload.urgent ? [200, 100, 200] : [120],
-      data: { url: payload.url || "/" },
-    })
+    Promise.all([
+      self.registration.showNotification(payload.title, options),
+      self.clients
+        .matchAll({ type: "window", includeUncontrolled: true })
+        .then((clients) => {
+          clients.forEach((client) => {
+            client.postMessage({ type: "CS100L_PUSH_RECEIVED", payload });
+          });
+        })
+        .catch(() => undefined),
+    ])
   );
 });
 
@@ -90,7 +104,9 @@ self.addEventListener("notificationclick", (event) => {
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
       for (const client of clients) {
         if (client.url.includes(self.location.origin) && "focus" in client) {
-          client.navigate(targetUrl);
+          if ("navigate" in client) {
+            client.navigate(targetUrl).catch(() => undefined);
+          }
           return client.focus();
         }
       }

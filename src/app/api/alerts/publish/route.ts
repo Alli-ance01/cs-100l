@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import * as webpush from "web-push";
 import { z } from "zod";
 import { RepAuthError, verifyRepFromRequest } from "@/lib/firebase-admin";
 import { filterMatchingSubscriptions } from "@/lib/push-filter";
@@ -12,6 +11,7 @@ import type {
   ScheduleSlot,
   Venue,
 } from "@/lib/types";
+import { configureVapid, sendHighUrgencyPush } from "@/lib/web-push-server";
 import { formatWhatsAppAlert } from "@/lib/whatsapp";
 
 export const maxDuration = 30;
@@ -48,16 +48,15 @@ const PublishSchema = z.discriminatedUnion("mode", [
     note: z.string().max(240).optional(),
     sendPush: z.boolean().default(true),
   }),
+  z.object({
+    mode: z.literal("general"),
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    headline: z.string().min(3).max(120),
+    details: z.string().min(3).max(400),
+    courseId: z.string().optional(),
+    sendPush: z.boolean().default(true),
+  }),
 ]);
-
-function configureVapid(): boolean {
-  const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-  const privateKey = process.env.VAPID_PRIVATE_KEY;
-  const subject = process.env.VAPID_SUBJECT || "mailto:cs100l-rep@example.com";
-  if (!publicKey || !privateKey) return false;
-  webpush.setVapidDetails(subject, publicKey, privateKey);
-  return true;
-}
 
 export async function POST(req: Request) {
   try {
@@ -75,7 +74,7 @@ export async function POST(req: Request) {
     const data = parsed.data;
     const dateISO = data.date || getLagosTodayISO();
     const nowISO = new Date().toISOString();
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL || "";
+    const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "").trim();
 
     let courseId = "";
     let courseCode = "";
@@ -170,7 +169,7 @@ export async function POST(req: Request) {
           details = `Class is starting now at ${venueName}.`;
         }
       }
-    } else {
+    } else if (data.mode === "impromptu") {
       courseId = data.courseId;
       const [courseSnap, venueSnap] = await Promise.all([
         db.collection("courses").doc(data.courseId).get(),
@@ -209,85 +208,121 @@ export async function POST(req: Request) {
       alertType = "impromptu";
       headline = `Impromptu ${data.kind.toUpperCase()}: ${courseCode} — ${impromptuTitle}`;
       details = `${startTime}–${endTime} at ${venueName}${reason ? ` · ${reason}` : ""}`;
+    } else {
+      // General announcement broadcast
+      alertType = "general";
+      headline = data.headline.trim();
+      details = data.details.trim();
+      courseId = data.courseId || "";
+      if (courseId) {
+        const courseSnap = await db.collection("courses").doc(courseId).get();
+        courseCode = courseSnap.exists
+          ? (courseSnap.data() as Course).code
+          : courseId.toUpperCase();
+      } else {
+        courseCode = "CS 100L";
+      }
     }
 
-    const whatsappText = formatWhatsAppAlert({
-      type: alertType,
-      courseCode,
-      courseTitle,
-      dateISO,
-      startTime,
-      endTime,
-      oldVenueName: oldVenueName || undefined,
-      newVenueName: venueName || undefined,
-      venueLandmark: venueLandmark || undefined,
-      mapsUrl: mapsUrl || undefined,
-      reason: reason || undefined,
-      impromptuTitle: impromptuTitle || undefined,
-      repName: rep.name,
-      appUrl: appUrl || undefined,
-    });
+    const whatsappText =
+      data.mode === "general"
+        ? [
+            `📣 *${headline.toUpperCase()}*`,
+            details,
+            `Updated by: ${rep.name} (CS 100L Rep)`,
+            ...(appUrl ? [`Live tracker: ${appUrl}`] : []),
+          ].join("\n")
+        : formatWhatsAppAlert({
+            type: alertType,
+            courseCode,
+            courseTitle,
+            dateISO,
+            startTime,
+            endTime,
+            oldVenueName: oldVenueName || undefined,
+            newVenueName: venueName || undefined,
+            venueLandmark: venueLandmark || undefined,
+            mapsUrl: mapsUrl || undefined,
+            reason: reason || undefined,
+            impromptuTitle: impromptuTitle || undefined,
+            repName: rep.name,
+            appUrl: appUrl || undefined,
+          });
 
-    // Fan out Web Push notifications to matching subscribers
+    // Fan out high-urgency Web Push notifications to matching subscribers
     let pushSentCount = 0;
     let pushFailedCount = 0;
+    let pushWarning = "";
 
-    if (data.sendPush && configureVapid()) {
-      const subsSnap = await db.collection("pushSubscriptions").get();
-      const allSubs = subsSnap.docs.map((d) => d.data() as PushSubscriptionRecord);
-      const targets = filterMatchingSubscriptions(allSubs, courseId);
+    if (data.sendPush) {
+      const vapid = configureVapid();
+      if (!vapid.ok) {
+        pushWarning = vapid.reason;
+      } else {
+        const subsSnap = await db.collection("pushSubscriptions").get();
+        const allSubs = subsSnap.docs.map((d) => d.data() as PushSubscriptionRecord);
+        const targets = filterMatchingSubscriptions(allSubs, courseId || undefined);
 
-      const pushPayload = JSON.stringify({
-        title: headline,
-        body: details,
-        url: `/?date=${dateISO}`,
-        tag: `cs100l-${courseId}-${alertType}`,
-        urgent: alertType === "venue_changed" || alertType === "cancelled" || alertType === "impromptu",
-      });
+        if (targets.length === 0) {
+          pushWarning =
+            "No subscribed phones matched this update yet. Remind classmates to tap 'Enable Instant Alerts'.";
+        } else {
+          const pushPayload = {
+            title: headline,
+            body: details,
+            url: data.mode === "general" ? "/updates" : `/?date=${dateISO}`,
+            tag: `cs100l-${courseId || "all"}-${alertType}-${Date.now()}`,
+            urgent:
+              alertType === "venue_changed" ||
+              alertType === "cancelled" ||
+              alertType === "impromptu" ||
+              alertType === "general",
+          };
 
-      const staleIds: string[] = [];
+          const staleIds: string[] = [];
+          let lastError = "";
 
-      await Promise.all(
-        targets.map(async (sub) => {
-          try {
-            await webpush.sendNotification(
-              {
-                endpoint: sub.endpoint,
-                keys: sub.keys,
-              },
-              pushPayload
-            );
-            pushSentCount += 1;
-          } catch (err: unknown) {
-            pushFailedCount += 1;
-            const statusCode =
-              typeof err === "object" && err !== null && "statusCode" in err
-                ? (err as { statusCode?: number }).statusCode
-                : undefined;
-            if (statusCode === 404 || statusCode === 410) {
-              staleIds.push(sub.id);
-            }
+          await Promise.all(
+            targets.map(async (sub) => {
+              const res = await sendHighUrgencyPush(
+                { endpoint: sub.endpoint, keys: sub.keys },
+                pushPayload
+              );
+              if (res.ok) {
+                pushSentCount += 1;
+              } else {
+                pushFailedCount += 1;
+                lastError = res.message;
+                if (res.statusCode === 404 || res.statusCode === 410) {
+                  staleIds.push(sub.id);
+                }
+              }
+            })
+          );
+
+          if (staleIds.length > 0) {
+            const batch = db.batch();
+            staleIds.forEach((id) => batch.delete(db.collection("pushSubscriptions").doc(id)));
+            await batch.commit();
           }
-        })
-      );
 
-      if (staleIds.length > 0) {
-        const batch = db.batch();
-        staleIds.forEach((id) => batch.delete(db.collection("pushSubscriptions").doc(id)));
-        await batch.commit();
+          if (pushSentCount === 0 && pushFailedCount > 0) {
+            pushWarning = `Push delivery failed (${lastError}). Check VAPID keys on Vercel.`;
+          }
+        }
       }
     }
 
     const alertData: Omit<AlertItem, "id"> = {
       date: dateISO,
-      courseId,
-      courseCode,
+      ...(courseId ? { courseId } : {}),
+      ...(courseCode ? { courseCode } : {}),
       type: alertType,
       headline,
       details,
-      venueName: venueName || undefined,
-      venueLandmark: venueLandmark || undefined,
-      mapsUrl: mapsUrl || undefined,
+      ...(venueName ? { venueName } : {}),
+      ...(venueLandmark ? { venueLandmark } : {}),
+      ...(mapsUrl ? { mapsUrl } : {}),
       whatsappText,
       createdByUid: rep.uid,
       createdByName: rep.name,
@@ -303,6 +338,7 @@ export async function POST(req: Request) {
       alert: { id: alertRef.id, ...alertData },
       pushSentCount,
       pushFailedCount,
+      pushWarning: pushWarning || undefined,
       whatsappText,
     });
   } catch (err) {
@@ -310,6 +346,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
     console.error("POST /api/alerts/publish error:", err);
-    return NextResponse.json({ error: "Failed to publish update." }, { status: 500 });
+    const message = err instanceof Error ? err.message : "Failed to publish update.";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

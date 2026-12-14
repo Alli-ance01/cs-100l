@@ -1,6 +1,6 @@
 "use client";
 
-import { Calendar, RefreshCw } from "lucide-react";
+import { Bell, Calendar, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/AppShell";
@@ -12,23 +12,30 @@ import { PushAlertBar } from "@/components/PushAlertBar";
 import { VenueSheet } from "@/components/VenueSheet";
 import { useCourseFilter } from "@/hooks/useCourseFilter";
 import { useTimetableData } from "@/hooks/useTimetableData";
+import { useUnreadAlerts } from "@/hooks/useUnreadAlerts";
 import {
   formatHumanDate,
+  formatRelativeTime,
   getDateISOForWeekdayInLagosWeek,
+  getDayOfWeekFromISO,
+  getLagosClock12h,
   getLagosNowMinutes,
   getLagosTodayISO,
   resolveMergedDaySchedule,
   selectNowOrNextSession,
   SHORT_DAY_NAMES,
+  timeToMinutes,
 } from "@/lib/time";
 import type { Venue } from "@/lib/types";
 
 export default function HomePage() {
   const data = useTimetableData();
   const { selectedCourseIds, updateFilter } = useCourseFilter();
+  const { unreadCount } = useUnreadAlerts(data.alerts);
 
   const [todayISO, setTodayISO] = useState(() => getLagosTodayISO());
   const [nowMinutes, setNowMinutes] = useState(() => getLagosNowMinutes());
+  const [clockLabel, setClockLabel] = useState(() => getLagosClock12h());
   const [selectedDay, setSelectedDay] = useState<"today" | number>("today");
   const [activeVenue, setActiveVenue] = useState<{
     venue: Venue | null;
@@ -36,19 +43,52 @@ export default function HomePage() {
   } | null>(null);
   const [filterOpen, setFilterOpen] = useState(false);
 
+  // Support deep link from Web Push notification: /?date=YYYY-MM-DD
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const dateParam = params.get("date");
+    if (dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) && dateParam !== todayISO) {
+      const dow = getDayOfWeekFromISO(dateParam);
+      if (dow >= 1 && dow <= 6) {
+        queueMicrotask(() => setSelectedDay(dow));
+      }
+    }
+  }, [todayISO]);
+
   // Refresh Lagos clock every 30s so Now/Next countdown stays accurate
   useEffect(() => {
     const timer = setInterval(() => {
       setTodayISO(getLagosTodayISO());
       setNowMinutes(getLagosNowMinutes());
+      setClockLabel(getLagosClock12h());
     }, 30_000);
     return () => clearInterval(timer);
   }, []);
+
+  const todayDow = useMemo(() => getDayOfWeekFromISO(todayISO), [todayISO]);
 
   const activeDateISO = useMemo(() => {
     if (selectedDay === "today") return todayISO;
     return getDateISOForWeekdayInLagosWeek(selectedDay);
   }, [selectedDay, todayISO]);
+
+  // Identify which weekdays in the current week have active live overrides or impromptu classes
+  const daysWithAlerts = useMemo(() => {
+    const flagged = new Set<number>();
+    const weekDates = new Map<string, number>();
+    for (let d = 1; d <= 6; d++) {
+      weekDates.set(getDateISOForWeekdayInLagosWeek(d), d);
+    }
+    data.overrides.forEach((o) => {
+      const d = weekDates.get(o.date);
+      if (d && o.status !== "normal") flagged.add(d);
+    });
+    data.impromptu.forEach((imp) => {
+      const d = weekDates.get(imp.date);
+      if (d) flagged.add(d);
+    });
+    return flagged;
+  }, [data.overrides, data.impromptu]);
 
   const todaySessions = useMemo(() => {
     const merged = resolveMergedDaySchedule({
@@ -62,7 +102,15 @@ export default function HomePage() {
     if (selectedCourseIds === null) return merged;
     const allowed = new Set(selectedCourseIds);
     return merged.filter((s) => allowed.has(s.courseId));
-  }, [data.slots, data.overrides, data.impromptu, data.courses, data.venues, todayISO, selectedCourseIds]);
+  }, [
+    data.slots,
+    data.overrides,
+    data.impromptu,
+    data.courses,
+    data.venues,
+    todayISO,
+    selectedCourseIds,
+  ]);
 
   const displayedSessions = useMemo(() => {
     if (activeDateISO === todayISO) return todaySessions;
@@ -94,6 +142,16 @@ export default function HomePage() {
     [todaySessions, nowMinutes]
   );
 
+  // Latest official alert posted today for breaking strip
+  const latestTodayAlert = useMemo(() => {
+    return data.alerts.find((a) => a.date === todayISO) || null;
+  }, [data.alerts, todayISO]);
+
+  const handlePreviewNextDay = () => {
+    const nextDay = todayDow >= 5 ? 1 : todayDow + 1;
+    setSelectedDay(nextDay);
+  };
+
   if (!data.configured) {
     return (
       <AppShell isOnline={data.isOnline}>
@@ -103,14 +161,40 @@ export default function HomePage() {
   }
 
   return (
-    <AppShell isOnline={data.isOnline} alertCount={data.alerts.length}>
-      <div className="space-y-4">
+    <AppShell isOnline={data.isOnline} unreadAlertCount={unreadCount}>
+      <div className="space-y-3.5">
         <NowNextCard
           result={nowNext}
+          nowMinutes={nowMinutes}
+          clockLabel={clockLabel}
           onSelectVenue={(venue, customVenueName) =>
             setActiveVenue({ venue, customVenueName })
           }
+          onPreviewTomorrow={handlePreviewNextDay}
         />
+
+        {latestTodayAlert ? (
+          <Link
+            href="/updates"
+            className="flex items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 transition hover:bg-amber-100/80"
+          >
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-400 text-slate-950">
+                <Bell className="h-3.5 w-3.5" />
+              </span>
+              <div className="min-w-0">
+                <div className="truncate text-xs font-extrabold text-amber-950">
+                  {latestTodayAlert.headline}
+                </div>
+                <div className="truncate text-[11px] font-medium text-amber-800">
+                  {latestTodayAlert.createdByName} ·{" "}
+                  {formatRelativeTime(latestTodayAlert.createdAt)}
+                </div>
+              </div>
+            </div>
+            <ChevronRight className="h-4 w-4 shrink-0 text-amber-700" />
+          </Link>
+        ) : null}
 
         <PushAlertBar
           selectedCourseIds={selectedCourseIds}
@@ -123,38 +207,47 @@ export default function HomePage() {
           <button
             type="button"
             onClick={() => setSelectedDay("today")}
-            className={`shrink-0 rounded-xl px-3.5 py-2 text-xs font-extrabold transition ${
+            className={`relative shrink-0 rounded-xl px-3.5 py-2 text-xs font-extrabold transition ${
               selectedDay === "today"
                 ? "bg-slate-900 text-white"
                 : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
             }`}
           >
             Today
+            {daysWithAlerts.has(todayDow) ? (
+              <span className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-amber-400" />
+            ) : null}
           </button>
-          {[1, 2, 3, 4, 5, 6].map((dayNum) => (
-            <button
-              key={dayNum}
-              type="button"
-              onClick={() => setSelectedDay(dayNum)}
-              className={`shrink-0 rounded-xl px-3 py-2 text-xs font-bold transition ${
-                selectedDay === dayNum
-                  ? "bg-slate-900 text-white"
-                  : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
-              }`}
-            >
-              {SHORT_DAY_NAMES[dayNum]}
-            </button>
-          ))}
+          {[1, 2, 3, 4, 5, 6].map((dayNum) => {
+            const hasAlert = daysWithAlerts.has(dayNum);
+            return (
+              <button
+                key={dayNum}
+                type="button"
+                onClick={() => setSelectedDay(dayNum)}
+                className={`relative shrink-0 rounded-xl px-3 py-2 text-xs font-bold transition ${
+                  selectedDay === dayNum
+                    ? "bg-slate-900 text-white"
+                    : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+                }`}
+              >
+                {SHORT_DAY_NAMES[dayNum]}
+                {hasAlert ? (
+                  <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-amber-500" />
+                ) : null}
+              </button>
+            );
+          })}
         </div>
 
         {/* Date Header */}
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between px-0.5">
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500">
             <Calendar className="h-3.5 w-3.5" />
             <span>{formatHumanDate(activeDateISO)}</span>
             {activeDateISO === todayISO ? (
               <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] text-slate-800">
-                WAT
+                TODAY
               </span>
             ) : null}
           </div>
@@ -166,9 +259,17 @@ export default function HomePage() {
 
         {/* Schedule List */}
         {data.loading ? (
-          <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white py-12 text-sm font-semibold text-slate-500">
-            <RefreshCw className="h-4 w-4 animate-spin" />
-            Loading live timetable...
+          <div className="space-y-3">
+            {[1, 2, 3].map((n) => (
+              <div
+                key={n}
+                className="h-24 animate-pulse rounded-2xl border border-slate-200 bg-white p-4"
+              >
+                <div className="h-3 w-32 rounded bg-slate-200" />
+                <div className="mt-3 h-4 w-56 rounded bg-slate-200" />
+                <div className="mt-2 h-3 w-28 rounded bg-slate-100" />
+              </div>
+            ))}
           </div>
         ) : data.courses.length === 0 ? (
           <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center">
@@ -203,15 +304,23 @@ export default function HomePage() {
           </div>
         ) : (
           <div className="space-y-3">
-            {displayedSessions.map((session) => (
-              <ClassCard
-                key={session.key}
-                session={session}
-                onSelectVenue={(venue, customVenueName) =>
-                  setActiveVenue({ venue, customVenueName })
-                }
-              />
-            ))}
+            {displayedSessions.map((session) => {
+              const isSessionOngoing =
+                activeDateISO === todayISO &&
+                nowMinutes >= timeToMinutes(session.startTime) &&
+                nowMinutes < timeToMinutes(session.endTime);
+
+              return (
+                <ClassCard
+                  key={session.key}
+                  session={session}
+                  isOngoing={isSessionOngoing}
+                  onSelectVenue={(venue, customVenueName) =>
+                    setActiveVenue({ venue, customVenueName })
+                  }
+                />
+              );
+            })}
           </div>
         )}
       </div>

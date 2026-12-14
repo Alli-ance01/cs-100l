@@ -6,7 +6,7 @@ import {
   signOut,
   type User,
 } from "firebase/auth";
-import { Lock, LogOut, ShieldCheck } from "lucide-react";
+import { BellRing, Lock, LogOut, ShieldCheck } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { FirebaseSetupBanner } from "@/components/FirebaseSetupBanner";
@@ -16,6 +16,7 @@ import { TimetableManager } from "@/components/rep/TimetableManager";
 import { VenueManager } from "@/components/rep/VenueManager";
 import { WhatsAppShareModal } from "@/components/rep/WhatsAppShareModal";
 import { useTimetableData } from "@/hooks/useTimetableData";
+import { useUnreadAlerts } from "@/hooks/useUnreadAlerts";
 import { getFirebaseClient } from "@/lib/firebase-client";
 import type { RepProfile } from "@/lib/types";
 
@@ -23,11 +24,13 @@ type RepTab = "today" | "weekly" | "venues" | "team";
 
 export default function RepConsolePage() {
   const data = useTimetableData();
+  const { unreadCount } = useUnreadAlerts(data.alerts);
 
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(() => Boolean(getFirebaseClient()));
   const [currentRep, setCurrentRep] = useState<RepProfile | null>(null);
   const [reps, setReps] = useState<RepProfile[]>([]);
+  const [subscriberCount, setSubscriberCount] = useState<number | null>(null);
   const [authError, setAuthError] = useState("");
 
   const [email, setEmail] = useState("");
@@ -38,6 +41,7 @@ export default function RepConsolePage() {
   const [shareModal, setShareModal] = useState<{
     open: boolean;
     pushSentCount: number;
+    pushWarning?: string;
     whatsappText: string;
   }>({ open: false, pushSentCount: 0, whatsappText: "" });
 
@@ -55,6 +59,9 @@ export default function RepConsolePage() {
       }
       setCurrentRep(json.currentRep);
       setReps(json.reps || []);
+      if (typeof json.subscriberCount === "number") {
+        setSubscriberCount(json.subscriberCount);
+      }
     } catch (err) {
       setCurrentRep(null);
       setAuthError(err instanceof Error ? err.message : "Failed to verify Rep account.");
@@ -72,6 +79,7 @@ export default function RepConsolePage() {
       } else {
         setCurrentRep(null);
         setReps([]);
+        setSubscriberCount(null);
       }
       setAuthLoading(false);
     });
@@ -114,7 +122,7 @@ export default function RepConsolePage() {
   }
 
   return (
-    <AppShell isOnline={data.isOnline} alertCount={data.alerts.length}>
+    <AppShell isOnline={data.isOnline} unreadAlertCount={unreadCount}>
       {authLoading ? (
         <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm font-semibold text-slate-500">
           Checking Course Rep session...
@@ -140,6 +148,7 @@ export default function RepConsolePage() {
               <label className="block text-xs font-bold text-slate-700">Email</label>
               <input
                 type="email"
+                autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="rep@example.com"
@@ -152,6 +161,7 @@ export default function RepConsolePage() {
               <label className="block text-xs font-bold text-slate-700">Password</label>
               <input
                 type="password"
+                autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm"
@@ -186,7 +196,7 @@ export default function RepConsolePage() {
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4">
             <div className="flex items-center gap-2.5">
               <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-900 text-amber-400">
                 <ShieldCheck className="h-5 w-5" />
@@ -202,14 +212,23 @@ export default function RepConsolePage() {
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={handleSignOut}
-              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              Sign Out
-            </button>
+            <div className="flex items-center gap-2">
+              {subscriberCount !== null ? (
+                <span className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-800">
+                  <BellRing className="h-3.5 w-3.5" />
+                  {subscriberCount} {subscriberCount === 1 ? "device" : "devices"}
+                </span>
+              ) : null}
+
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                Sign Out
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-4 gap-1.5 rounded-2xl border border-slate-200 bg-white p-1.5">
@@ -244,13 +263,15 @@ export default function RepConsolePage() {
               slots={data.slots}
               overrides={data.overrides}
               impromptu={data.impromptu}
-              onPublished={(res) =>
+              onPublished={(res) => {
                 setShareModal({
                   open: true,
                   pushSentCount: res.pushSentCount,
+                  pushWarning: res.pushWarning,
                   whatsappText: res.whatsappText,
-                })
-              }
+                });
+                void loadRepProfile(authUser);
+              }}
             />
           ) : null}
 
@@ -278,6 +299,7 @@ export default function RepConsolePage() {
       <WhatsAppShareModal
         open={shareModal.open}
         pushSentCount={shareModal.pushSentCount}
+        pushWarning={shareModal.pushWarning}
         whatsappText={shareModal.whatsappText}
         onClose={() => setShareModal((prev) => ({ ...prev, open: false }))}
       />

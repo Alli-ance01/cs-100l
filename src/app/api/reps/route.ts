@@ -20,13 +20,20 @@ const PatchRepSchema = z.object({
 export async function GET(req: Request) {
   try {
     const { rep, db } = await verifyRepFromRequest(req);
-    const snap = await db.collection("reps").orderBy("createdAt", "asc").get();
+    const [snap, subsSnap] = await Promise.all([
+      db.collection("reps").orderBy("createdAt", "asc").get(),
+      db.collection("pushSubscriptions").count().get(),
+    ]);
     const reps: RepProfile[] = snap.docs.map((d) => ({
       uid: d.id,
       ...(d.data() as Omit<RepProfile, "uid">),
     }));
 
-    return NextResponse.json({ currentRep: rep, reps });
+    return NextResponse.json({
+      currentRep: rep,
+      reps,
+      subscriberCount: subsSnap.data().count,
+    });
   } catch (err) {
     if (err instanceof RepAuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });

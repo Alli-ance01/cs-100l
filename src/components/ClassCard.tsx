@@ -1,15 +1,29 @@
 "use client";
 
-import { AlertCircle, CheckCircle2, Clock, MapPin, Megaphone, XCircle } from "lucide-react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  Clock,
+  MapPin,
+  Megaphone,
+  Share2,
+  XCircle,
+} from "lucide-react";
 import { formatRelativeTime, formatTime12h } from "@/lib/time";
 import type { MergedClassSession, Venue } from "@/lib/types";
+import { buildWhatsAppShareUrl, formatWhatsAppAlert } from "@/lib/whatsapp";
 
 interface ClassCardProps {
   session: MergedClassSession;
+  isOngoing?: boolean;
   onSelectVenue: (venue: Venue | null, customVenueName?: string) => void;
 }
 
-export function ClassCard({ session, onSelectVenue }: ClassCardProps) {
+export function ClassCard({
+  session,
+  isOngoing = false,
+  onSelectVenue,
+}: ClassCardProps) {
   const venueDisplay = session.customVenueName || session.venue?.name || "Venue TBA";
   const venueBadge = session.customVenueName || session.venue?.shortCode || venueDisplay;
   const originalVenueBadge = session.originalVenue?.shortCode || session.originalVenue?.name;
@@ -21,7 +35,7 @@ export function ClassCard({ session, onSelectVenue }: ClassCardProps) {
     { border: string; bannerBg: string; bannerText: string; label: string }
   > = {
     normal: {
-      border: "border-slate-200",
+      border: isOngoing ? "border-emerald-500 border-2" : "border-slate-200 border",
       bannerBg: "",
       bannerText: "",
       label: "",
@@ -60,6 +74,29 @@ export function ClassCard({ session, onSelectVenue }: ClassCardProps) {
 
   const style = statusStyles[session.status];
 
+  const shareUrl =
+    session.status !== "normal"
+      ? buildWhatsAppShareUrl(
+          formatWhatsAppAlert({
+            type: session.status,
+            courseCode: session.courseCode,
+            courseTitle: session.courseTitle,
+            dateISO: session.date,
+            startTime: session.startTime,
+            endTime: session.endTime,
+            oldVenueName: session.originalVenue?.name,
+            newVenueName: venueDisplay,
+            venueLandmark: session.venue?.landmarkNote,
+            mapsUrl: session.venue?.mapsUrl,
+            reason: session.reason,
+            impromptuTitle: session.impromptuTitle,
+            repName: session.updatedByName || "Course Rep",
+            appUrl:
+              typeof window !== "undefined" ? window.location.origin : undefined,
+          })
+        )
+      : "";
+
   return (
     <article
       className={`overflow-hidden rounded-2xl bg-white shadow-xs transition ${style.border}`}
@@ -97,12 +134,18 @@ export function ClassCard({ session, onSelectVenue }: ClassCardProps) {
 
       <div className="p-4">
         <div className="flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-1.5">
               <span className="font-mono text-xs font-bold text-slate-600 tabular-nums">
                 {formatTime12h(session.startTime)} – {formatTime12h(session.endTime)}
               </span>
-              <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-bold uppercase text-slate-600">
+              {isOngoing && !isCancelled ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold uppercase text-emerald-800">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-600" />
+                  Now
+                </span>
+              ) : null}
+              <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase text-slate-600">
                 {session.sessionType}
               </span>
               {session.isElective ? (
@@ -128,7 +171,7 @@ export function ClassCard({ session, onSelectVenue }: ClassCardProps) {
           <button
             type="button"
             onClick={() => onSelectVenue(session.venue, session.customVenueName)}
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition ${
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition ${
               session.status === "venue_changed"
                 ? "border-amber-400 bg-amber-50 text-amber-950 hover:bg-amber-100"
                 : "border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100"
@@ -140,17 +183,29 @@ export function ClassCard({ session, onSelectVenue }: ClassCardProps) {
         </div>
 
         {session.reason ? (
-          <p className="mt-2.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700">
+          <p className="mt-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700">
             {session.reason}
           </p>
         ) : null}
 
         {session.updatedByName ? (
-          <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2 text-[11px] font-medium text-slate-500">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 text-[11px] font-medium text-slate-500">
             <span>
               Updated by <strong className="text-slate-700">{session.updatedByName}</strong>
+              {session.updatedAt ? ` · ${formatRelativeTime(session.updatedAt)}` : ""}
             </span>
-            {session.updatedAt ? <span>{formatRelativeTime(session.updatedAt)}</span> : null}
+
+            {shareUrl ? (
+              <a
+                href={shareUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100"
+              >
+                <Share2 className="h-3 w-3" />
+                Share
+              </a>
+            ) : null}
           </div>
         ) : null}
       </div>

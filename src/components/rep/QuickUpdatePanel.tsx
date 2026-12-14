@@ -1,16 +1,20 @@
 "use client";
 
+import { deleteDoc, doc } from "firebase/firestore";
 import {
   AlertCircle,
   CheckCircle2,
   Clock,
   Database,
   MapPin,
+  Megaphone,
   Plus,
   RotateCcw,
+  Trash2,
   XCircle,
 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { getFirebaseClient } from "@/lib/firebase-client";
 import {
   formatHumanDate,
   formatTime12h,
@@ -36,7 +40,11 @@ interface QuickUpdatePanelProps {
   slots: ScheduleSlot[];
   overrides: DayOverride[];
   impromptu: ImpromptuSession[];
-  onPublished: (res: { pushSentCount: number; whatsappText: string }) => void;
+  onPublished: (res: {
+    pushSentCount: number;
+    pushWarning?: string;
+    whatsappText: string;
+  }) => void;
 }
 
 export function QuickUpdatePanel({
@@ -74,6 +82,12 @@ export function QuickUpdatePanel({
   const [impVenueId, setImpVenueId] = useState("");
   const [impNote, setImpNote] = useState("");
 
+  // General Broadcast modal
+  const [broadcastOpen, setBroadcastOpen] = useState(false);
+  const [bcHeadline, setBcHeadline] = useState("");
+  const [bcDetails, setBcDetails] = useState("");
+  const [bcCourseId, setBcCourseId] = useState("");
+
   const sessions = useMemo(
     () =>
       resolveMergedDaySchedule({
@@ -100,14 +114,17 @@ export function QuickUpdatePanel({
         },
         body: JSON.stringify(payload),
       });
-      const json = await res.json();
+      const raw = await res.text();
+      const json = raw ? JSON.parse(raw) : {};
       if (!res.ok) {
-        throw new Error(json.error || "Failed to publish update.");
+        throw new Error(json.error || `Failed to publish update (${res.status}).`);
       }
       setEditor(null);
       setImpromptuOpen(false);
+      setBroadcastOpen(false);
       onPublished({
         pushSentCount: json.pushSentCount ?? 0,
+        pushWarning: json.pushWarning,
         whatsappText: json.whatsappText ?? "",
       });
     } catch (err) {
@@ -115,6 +132,12 @@ export function QuickUpdatePanel({
     } finally {
       setBusyKey(null);
     }
+  };
+
+  const handleDeleteImpromptu = async (impromptuId: string) => {
+    const client = getFirebaseClient();
+    if (!client) return;
+    await deleteDoc(doc(client.db, "impromptuSessions", impromptuId));
   };
 
   const handleSeedSampleData = async () => {
@@ -130,7 +153,8 @@ export function QuickUpdatePanel({
         },
         body: JSON.stringify({ force: false }),
       });
-      const json = await res.json();
+      const raw = await res.text();
+      const json = raw ? JSON.parse(raw) : {};
       if (!res.ok) {
         throw new Error(json.error || json.message || "Seed failed.");
       }
@@ -197,7 +221,7 @@ export function QuickUpdatePanel({
           </span>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
             <input
               type="checkbox"
@@ -207,6 +231,20 @@ export function QuickUpdatePanel({
             />
             Send Push
           </label>
+
+          <button
+            type="button"
+            onClick={() => {
+              setBcHeadline("");
+              setBcDetails("");
+              setBcCourseId("");
+              setBroadcastOpen(true);
+            }}
+            className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50"
+          >
+            <Megaphone className="h-3.5 w-3.5 text-amber-600" />
+            Broadcast
+          </button>
 
           <button
             type="button"
@@ -235,7 +273,8 @@ export function QuickUpdatePanel({
       {sessions.length === 0 ? (
         <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-600">
           No classes scheduled for {formatHumanDate(selectedDate)}. Use{" "}
-          <strong>+ Impromptu</strong> to add a makeup class or test.
+          <strong>+ Impromptu</strong> to add a makeup class/test or{" "}
+          <strong>Broadcast</strong> to send an announcement.
         </div>
       ) : (
         <div className="space-y-3">
@@ -264,6 +303,17 @@ export function QuickUpdatePanel({
                     Venue: {s.customVenueName || s.venue?.name || "TBA"}
                   </p>
                 </div>
+
+                {s.source === "impromptu" && s.impromptuId ? (
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteImpromptu(s.impromptuId!)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Remove
+                  </button>
+                ) : null}
               </div>
 
               {s.source === "slot" && s.slotId ? (
@@ -640,6 +690,106 @@ export function QuickUpdatePanel({
                 className="flex-1 rounded-xl bg-slate-900 py-2.5 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50"
               >
                 {busyKey === "impromptu_submit" ? "Publishing..." : "Publish Session"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* General Broadcast Modal */}
+      {broadcastOpen ? (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-0 sm:items-center sm:p-4"
+          onClick={() => setBroadcastOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-t-2xl border border-slate-200 bg-white p-5 shadow-xl sm:rounded-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-2">
+              <Megaphone className="h-5 w-5 text-amber-600" />
+              <h3 className="text-base font-extrabold text-slate-900">
+                Broadcast Class Announcement
+              </h3>
+            </div>
+            <p className="mt-1 text-xs text-slate-500">
+              Send an urgent notice to everyone&apos;s phones and generate a formatted
+              WhatsApp message.
+            </p>
+
+            <div className="mt-4 space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700">
+                  Target Audience
+                </label>
+                <select
+                  value={bcCourseId}
+                  onChange={(e) => setBcCourseId(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                >
+                  <option value="">All CS 100L Students</option>
+                  {courses.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      Only {c.code} Students
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700">Headline</label>
+                <input
+                  type="text"
+                  value={bcHeadline}
+                  onChange={(e) => setBcHeadline(e.target.value)}
+                  placeholder="e.g. CSC 101 Assignment Submission"
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700">Message</label>
+                <textarea
+                  rows={3}
+                  value={bcDetails}
+                  onChange={(e) => setBcDetails(e.target.value)}
+                  placeholder="e.g. Submit hardcopy to the Class Rep before 4:00 PM at CSC Lab."
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="mt-4 flex gap-2">
+              <button
+                type="button"
+                onClick={() => setBroadcastOpen(false)}
+                className="flex-1 rounded-xl border border-slate-300 py-2.5 text-xs font-bold text-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={
+                  busyKey === "broadcast_submit" ||
+                  bcHeadline.trim().length < 3 ||
+                  bcDetails.trim().length < 3
+                }
+                onClick={() =>
+                  callPublish(
+                    {
+                      mode: "general",
+                      date: selectedDate,
+                      headline: bcHeadline.trim(),
+                      details: bcDetails.trim(),
+                      courseId: bcCourseId || undefined,
+                      sendPush,
+                    },
+                    "broadcast_submit"
+                  )
+                }
+                className="flex-1 rounded-xl bg-slate-900 py-2.5 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50"
+              >
+                {busyKey === "broadcast_submit" ? "Sending..." : "Send Broadcast"}
               </button>
             </div>
           </div>

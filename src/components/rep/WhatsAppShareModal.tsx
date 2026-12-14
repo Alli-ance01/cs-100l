@@ -1,12 +1,13 @@
 "use client";
 
-import { BellRing, Check, Copy, Share2, X } from "lucide-react";
+import { AlertTriangle, BellRing, Check, Copy, Share2, X } from "lucide-react";
 import { useState } from "react";
 import { buildWhatsAppShareUrl } from "@/lib/whatsapp";
 
 interface WhatsAppShareModalProps {
   open: boolean;
   pushSentCount: number;
+  pushWarning?: string;
   whatsappText: string;
   onClose: () => void;
 }
@@ -14,6 +15,7 @@ interface WhatsAppShareModalProps {
 export function WhatsAppShareModal({
   open,
   pushSentCount,
+  pushWarning,
   whatsappText,
   onClose,
 }: WhatsAppShareModalProps) {
@@ -41,7 +43,7 @@ export function WhatsAppShareModal({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-2">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
               <BellRing className="h-5 w-5" />
             </span>
@@ -50,7 +52,7 @@ export function WhatsAppShareModal({
                 Update Published Live!
               </h3>
               <p className="text-xs font-medium text-slate-500">
-                Web Push sent to <strong>{pushSentCount}</strong> subscribed{" "}
+                Web Push delivered to <strong>{pushSentCount}</strong>{" "}
                 {pushSentCount === 1 ? "device" : "devices"}.
               </p>
             </div>
@@ -63,6 +65,13 @@ export function WhatsAppShareModal({
             <X className="h-5 w-5" />
           </button>
         </div>
+
+        {pushWarning ? (
+          <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+            <span>{pushWarning}</span>
+          </div>
+        ) : null}
 
         <pre className="mt-4 max-h-56 overflow-y-auto whitespace-pre-wrap rounded-xl border border-slate-200 bg-slate-50 p-3 font-sans text-xs leading-relaxed text-slate-800">
           {whatsappText}

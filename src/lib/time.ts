@@ -108,6 +108,23 @@ export function formatTime12h(hhmm: string): string {
   return `${h12}:${String(mRaw).padStart(2, "0")} ${period}`;
 }
 
+export function formatDurationMinutes(totalMins: number): string {
+  const mins = Math.max(0, Math.round(totalMins));
+  if (mins < 60) return `${mins}m`;
+  const hrs = Math.floor(mins / 60);
+  const rem = mins % 60;
+  return rem === 0 ? `${hrs}h` : `${hrs}h ${rem}m`;
+}
+
+export function getLagosClock12h(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: LAGOS_TIMEZONE,
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  }).format(now);
+}
+
 export function formatHumanDate(dateISO: string): string {
   const [y, m, d] = dateISO.split("-").map(Number);
   const dt = new Date(Date.UTC(y, (m || 1) - 1, d || 1));

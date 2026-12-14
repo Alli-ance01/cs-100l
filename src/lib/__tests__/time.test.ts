@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SEED_COURSES, SEED_SLOTS, SEED_VENUES } from "../seed-data";
 import {
+  formatDurationMinutes,
   formatTime12h,
   getDayOfWeekFromISO,
   resolveMergedDaySchedule,
@@ -15,10 +16,13 @@ describe("time & schedule resolution", () => {
     expect(getDayOfWeekFromISO("2026-12-19")).toBe(6); // Saturday
   });
 
-  it("formats 24h time strings to 12h WAT strings", () => {
+  it("formats 24h time strings and human durations cleanly", () => {
     expect(formatTime12h("08:00")).toBe("8:00 AM");
     expect(formatTime12h("12:00")).toBe("12:00 PM");
     expect(formatTime12h("14:30")).toBe("2:30 PM");
+    expect(formatDurationMinutes(45)).toBe("45m");
+    expect(formatDurationMinutes(60)).toBe("1h");
+    expect(formatDurationMinutes(85)).toBe("1h 25m");
   });
 
   it("merges date-specific overrides and auto-resets on other dates", () => {
