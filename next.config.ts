@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  serverExternalPackages: ["firebase-admin", "web-push"],
   turbopack: {
     root: process.cwd(),
     rules: {
