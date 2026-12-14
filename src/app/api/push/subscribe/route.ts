@@ -3,6 +3,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getFirebaseAdmin, isFirebaseAdminConfigured } from "@/lib/firebase-admin";
 
+export const maxDuration = 30;
+
 const SubscribeSchema = z.object({
   subscription: z.object({
     endpoint: z.string().url(),

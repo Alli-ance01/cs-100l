@@ -1,6 +1,6 @@
 import { cert, getApps, initializeApp, type App } from "firebase-admin/app";
 import { getAuth, type Auth } from "firebase-admin/auth";
-import { getFirestore, type Firestore } from "firebase-admin/firestore";
+import { getFirestore, initializeFirestore, type Firestore } from "firebase-admin/firestore";
 import type { RepProfile } from "./types";
 
 function normalizePrivateKey(raw?: string): string | undefined {
@@ -54,6 +54,7 @@ export function isFirebaseAdminConfigured(): boolean {
 }
 
 let cachedAdminApp: App | null = null;
+let cachedAdminDb: Firestore | null = null;
 
 export function getFirebaseAdmin(): { auth: Auth; db: Firestore } {
   if (!cachedAdminApp) {
@@ -70,9 +71,17 @@ export function getFirebaseAdmin(): { auth: Auth; db: Firestore } {
     }
   }
 
+  if (!cachedAdminDb) {
+    try {
+      cachedAdminDb = initializeFirestore(cachedAdminApp, { preferRest: true });
+    } catch {
+      cachedAdminDb = getFirestore(cachedAdminApp);
+    }
+  }
+
   return {
     auth: getAuth(cachedAdminApp),
-    db: getFirestore(cachedAdminApp),
+    db: cachedAdminDb,
   };
 }
 

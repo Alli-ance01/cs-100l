@@ -14,6 +14,8 @@ import type {
 } from "@/lib/types";
 import { formatWhatsAppAlert } from "@/lib/whatsapp";
 
+export const maxDuration = 30;
+
 const PublishSchema = z.discriminatedUnion("mode", [
   z.object({
     mode: z.literal("override"),

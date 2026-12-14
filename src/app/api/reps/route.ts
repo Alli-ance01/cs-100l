@@ -3,6 +3,8 @@ import { z } from "zod";
 import { RepAuthError, verifyRepFromRequest } from "@/lib/firebase-admin";
 import type { RepProfile } from "@/lib/types";
 
+export const maxDuration = 30;
+
 const CreateRepSchema = z.object({
   email: z.string().email(),
   name: z.string().min(2).max(80),

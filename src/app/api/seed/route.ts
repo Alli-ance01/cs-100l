@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { RepAuthError, verifyRepFromRequest } from "@/lib/firebase-admin";
 import { SEED_COURSES, SEED_SLOTS, SEED_VENUES } from "@/lib/seed-data";
 
+export const maxDuration = 30;
+
 export async function POST(req: Request) {
   try {
     const { db } = await verifyRepFromRequest(req);
