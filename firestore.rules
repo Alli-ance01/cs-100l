@@ -1,0 +1,53 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isActiveRep() {
+      return request.auth != null &&
+        exists(/databases/$(database)/documents/reps/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/reps/$(request.auth.uid)).data.active == true;
+    }
+
+    // Public read for timetable, venues, overrides, impromptu sessions, and alerts
+    match /courses/{courseId} {
+      allow read: if true;
+      allow write: if isActiveRep();
+    }
+
+    match /venues/{venueId} {
+      allow read: if true;
+      allow write: if isActiveRep();
+    }
+
+    match /scheduleSlots/{slotId} {
+      allow read: if true;
+      allow write: if isActiveRep();
+    }
+
+    match /dayOverrides/{overrideId} {
+      allow read: if true;
+      allow write: if isActiveRep();
+    }
+
+    match /impromptuSessions/{sessionId} {
+      allow read: if true;
+      allow write: if isActiveRep();
+    }
+
+    match /alerts/{alertId} {
+      allow read: if true;
+      // Written by Server Admin SDK (/api/alerts/publish)
+      allow write: if false;
+    }
+
+    match /reps/{uid} {
+      allow read: if request.auth != null && (request.auth.uid == uid || isActiveRep());
+      // Managed via Server Admin SDK (/api/reps)
+      allow write: if false;
+    }
+
+    // Push endpoints & keys are private; only Server Admin SDK accesses them
+    match /pushSubscriptions/{subId} {
+      allow read, write: if false;
+    }
+  }
+}

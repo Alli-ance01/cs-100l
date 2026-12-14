@@ -1,0 +1,136 @@
+"use client";
+
+import { collection, limit, onSnapshot, orderBy, query } from "firebase/firestore";
+import { useEffect, useState } from "react";
+import { getFirebaseClient, isFirebaseClientConfigured } from "@/lib/firebase-client";
+import type {
+  AlertItem,
+  Course,
+  DayOverride,
+  ImpromptuSession,
+  ScheduleSlot,
+  Venue,
+} from "@/lib/types";
+
+export interface TimetableDataState {
+  configured: boolean;
+  loading: boolean;
+  isOnline: boolean;
+  courses: Course[];
+  venues: Venue[];
+  slots: ScheduleSlot[];
+  overrides: DayOverride[];
+  impromptu: ImpromptuSession[];
+  alerts: AlertItem[];
+}
+
+export function useTimetableData(): TimetableDataState {
+  const configured = isFirebaseClientConfigured();
+  const [loading, setLoading] = useState(configured);
+  const [isOnline, setIsOnline] = useState(
+    typeof navigator !== "undefined" ? navigator.onLine : true
+  );
+
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [venues, setVenues] = useState<Venue[]>([]);
+  const [slots, setSlots] = useState<ScheduleSlot[]>([]);
+  const [overrides, setOverrides] = useState<DayOverride[]>([]);
+  const [impromptu, setImpromptu] = useState<ImpromptuSession[]>([]);
+  const [alerts, setAlerts] = useState<AlertItem[]>([]);
+
+  useEffect(() => {
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, []);
+
+  useEffect(() => {
+    const client = getFirebaseClient();
+    if (!client) return;
+
+    const { db } = client;
+    let settled = 0;
+    const markSettled = () => {
+      settled += 1;
+      if (settled >= 4) setLoading(false);
+    };
+
+    const unsubCourses = onSnapshot(collection(db, "courses"), (snap) => {
+      setCourses(
+        snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<Course, "id">) }))
+          .sort((a, b) => a.code.localeCompare(b.code))
+      );
+      markSettled();
+    });
+
+    const unsubVenues = onSnapshot(collection(db, "venues"), (snap) => {
+      setVenues(
+        snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<Venue, "id">) }))
+          .sort((a, b) => a.name.localeCompare(b.name))
+      );
+      markSettled();
+    });
+
+    const unsubSlots = onSnapshot(collection(db, "scheduleSlots"), (snap) => {
+      setSlots(
+        snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ScheduleSlot, "id">) }))
+      );
+      markSettled();
+    });
+
+    const unsubOverrides = onSnapshot(collection(db, "dayOverrides"), (snap) => {
+      setOverrides(
+        snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<DayOverride, "id">) }))
+      );
+      markSettled();
+    });
+
+    const unsubImpromptu = onSnapshot(collection(db, "impromptuSessions"), (snap) => {
+      setImpromptu(
+        snap.docs.map((d) => ({
+          id: d.id,
+          ...(d.data() as Omit<ImpromptuSession, "id">),
+        }))
+      );
+    });
+
+    const alertsQuery = query(
+      collection(db, "alerts"),
+      orderBy("createdAt", "desc"),
+      limit(40)
+    );
+    const unsubAlerts = onSnapshot(alertsQuery, (snap) => {
+      setAlerts(
+        snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AlertItem, "id">) }))
+      );
+    });
+
+    return () => {
+      unsubCourses();
+      unsubVenues();
+      unsubSlots();
+      unsubOverrides();
+      unsubImpromptu();
+      unsubAlerts();
+    };
+  }, []);
+
+  return {
+    configured,
+    loading,
+    isOnline,
+    courses,
+    venues,
+    slots,
+    overrides,
+    impromptu,
+    alerts,
+  };
+}

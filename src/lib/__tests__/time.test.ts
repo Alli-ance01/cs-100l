@@ -1,0 +1,123 @@
+import { describe, expect, it } from "vitest";
+import { SEED_COURSES, SEED_SLOTS, SEED_VENUES } from "../seed-data";
+import {
+  formatTime12h,
+  getDayOfWeekFromISO,
+  resolveMergedDaySchedule,
+  selectNowOrNextSession,
+} from "../time";
+import type { DayOverride, ImpromptuSession } from "../types";
+
+describe("time & schedule resolution", () => {
+  it("parses day of week correctly (Monday = 1, Saturday = 6)", () => {
+    expect(getDayOfWeekFromISO("2026-12-14")).toBe(1); // Monday
+    expect(getDayOfWeekFromISO("2026-12-18")).toBe(5); // Friday
+    expect(getDayOfWeekFromISO("2026-12-19")).toBe(6); // Saturday
+  });
+
+  it("formats 24h time strings to 12h WAT strings", () => {
+    expect(formatTime12h("08:00")).toBe("8:00 AM");
+    expect(formatTime12h("12:00")).toBe("12:00 PM");
+    expect(formatTime12h("14:30")).toBe("2:30 PM");
+  });
+
+  it("merges date-specific overrides and auto-resets on other dates", () => {
+    const overrides: DayOverride[] = [
+      {
+        id: "2026-12-14_mon-csc101",
+        date: "2026-12-14",
+        slotId: "mon-csc101",
+        courseId: "csc-101",
+        status: "venue_changed",
+        newVenueId: "llt",
+        reason: "SLT in use by 200L",
+        updatedByUid: "rep-1",
+        updatedByName: "Tunde",
+        updatedByRole: "lead_rep",
+        updatedAt: "2026-12-14T07:45:00.000Z",
+      },
+    ];
+
+    const mondayThisWeek = resolveMergedDaySchedule({
+      dateISO: "2026-12-14",
+      slots: SEED_SLOTS,
+      overrides,
+      impromptu: [],
+      courses: SEED_COURSES,
+      venues: SEED_VENUES,
+    });
+
+    const csc101Today = mondayThisWeek.find((s) => s.slotId === "mon-csc101");
+    expect(csc101Today?.status).toBe("venue_changed");
+    expect(csc101Today?.venue?.id).toBe("llt");
+    expect(csc101Today?.originalVenue?.id).toBe("science-lt");
+
+    // Next Monday (2026-12-21) automatically resets to normal
+    const nextMonday = resolveMergedDaySchedule({
+      dateISO: "2026-12-21",
+      slots: SEED_SLOTS,
+      overrides,
+      impromptu: [],
+      courses: SEED_COURSES,
+      venues: SEED_VENUES,
+    });
+
+    const csc101NextWeek = nextMonday.find((s) => s.slotId === "mon-csc101");
+    expect(csc101NextWeek?.status).toBe("normal");
+    expect(csc101NextWeek?.venue?.id).toBe("science-lt");
+  });
+
+  it("includes impromptu sessions sorted chronologically", () => {
+    const impromptu: ImpromptuSession[] = [
+      {
+        id: "imp-1",
+        date: "2026-12-14",
+        courseId: "csc-101",
+        title: "Impromptu CA Test",
+        kind: "test",
+        startTime: "16:30",
+        endTime: "17:30",
+        venueId: "ui-cbt",
+        updatedByUid: "rep-1",
+        updatedByName: "Tunde",
+        updatedByRole: "lead_rep",
+        updatedAt: "2026-12-14T10:00:00.000Z",
+      },
+    ];
+
+    const sessions = resolveMergedDaySchedule({
+      dateISO: "2026-12-14",
+      slots: SEED_SLOTS,
+      overrides: [],
+      impromptu,
+      courses: SEED_COURSES,
+      venues: SEED_VENUES,
+    });
+
+    expect(sessions[sessions.length - 1]?.status).toBe("impromptu");
+    expect(sessions[sessions.length - 1]?.impromptuTitle).toBe("Impromptu CA Test");
+  });
+
+  it("selects ongoing or next upcoming non-cancelled class", () => {
+    const sessions = resolveMergedDaySchedule({
+      dateISO: "2026-12-14",
+      slots: SEED_SLOTS,
+      overrides: [],
+      impromptu: [],
+      courses: SEED_COURSES,
+      venues: SEED_VENUES,
+    });
+
+    // At 08:30 (510 mins), CSC 101 (08:00-10:00) is ongoing with 90m left
+    const ongoing = selectNowOrNextSession(sessions, 510);
+    expect(ongoing.kind).toBe("ongoing");
+    expect(ongoing.session?.courseCode).toBe("CSC 101");
+    expect(ongoing.minutesDelta).toBe(90);
+
+    // At 12:30 (750 mins), GES 101 (14:00-16:00) is next in 90m
+    const next = selectNowOrNextSession(sessions, 750);
+    expect(next.kind).toBe("next");
+    expect(next.session?.courseCode).toBe("GES 101");
+    expect(next.minutesDelta).toBe(90);
+  });
+});

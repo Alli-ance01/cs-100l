@@ -1,0 +1,277 @@
+import type {
+  Course,
+  DayOverride,
+  ImpromptuSession,
+  MergedClassSession,
+  ScheduleSlot,
+  Venue,
+} from "./types";
+
+export const LAGOS_TIMEZONE = "Africa/Lagos";
+
+export const DAY_NAMES: Record<number, string> = {
+  1: "Monday",
+  2: "Tuesday",
+  3: "Wednesday",
+  4: "Thursday",
+  5: "Friday",
+  6: "Saturday",
+  7: "Sunday",
+};
+
+export const SHORT_DAY_NAMES: Record<number, string> = {
+  1: "Mon",
+  2: "Tue",
+  3: "Wed",
+  4: "Thu",
+  5: "Fri",
+  6: "Sat",
+  7: "Sun",
+};
+
+/**
+ * Returns the current date string (YYYY-MM-DD) in Africa/Lagos (WAT, UTC+1).
+ */
+export function getLagosTodayISO(now: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: LAGOS_TIMEZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+
+  const year = parts.find((p) => p.type === "year")?.value ?? "2026";
+  const month = parts.find((p) => p.type === "month")?.value ?? "01";
+  const day = parts.find((p) => p.type === "day")?.value ?? "01";
+  return `${year}-${month}-${day}`;
+}
+
+/**
+ * Returns minutes since midnight (0..1439) in Africa/Lagos.
+ */
+export function getLagosNowMinutes(now: Date = new Date()): number {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: LAGOS_TIMEZONE,
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(now);
+
+  const hour = Number(parts.find((p) => p.type === "hour")?.value ?? "0");
+  const minute = Number(parts.find((p) => p.type === "minute")?.value ?? "0");
+  return (hour % 24) * 60 + minute;
+}
+
+/**
+ * Parses YYYY-MM-DD and returns 1 (Mon) .. 7 (Sun).
+ */
+export function getDayOfWeekFromISO(dateISO: string): number {
+  const [y, m, d] = dateISO.split("-").map(Number);
+  const utcDate = new Date(Date.UTC(y, (m || 1) - 1, d || 1));
+  const jsDay = utcDate.getUTCDay(); // 0=Sun..6=Sat
+  return jsDay === 0 ? 7 : jsDay;
+}
+
+/**
+ * Returns the YYYY-MM-DD date in the current Lagos week for a given dayOfWeek (1..6).
+ */
+export function getDateISOForWeekdayInLagosWeek(
+  targetDayOfWeek: number,
+  referenceNow: Date = new Date()
+): string {
+  const todayISO = getLagosTodayISO(referenceNow);
+  const currentDay = getDayOfWeekFromISO(todayISO);
+  const [y, m, d] = todayISO.split("-").map(Number);
+  const diff = targetDayOfWeek - currentDay;
+  const target = new Date(Date.UTC(y, m - 1, d + diff));
+  return target.toISOString().slice(0, 10);
+}
+
+export function timeToMinutes(hhmm: string): number {
+  const [h, m] = hhmm.split(":").map(Number);
+  if (Number.isNaN(h) || Number.isNaN(m)) return 0;
+  return h * 60 + m;
+}
+
+export function minutesToTime24(totalMinutes: number): string {
+  const clamped = ((totalMinutes % 1440) + 1440) % 1440;
+  const h = Math.floor(clamped / 60);
+  const m = clamped % 60;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
+export function formatTime12h(hhmm: string): string {
+  const [hRaw, mRaw] = hhmm.split(":").map(Number);
+  if (Number.isNaN(hRaw) || Number.isNaN(mRaw)) return hhmm;
+  const period = hRaw >= 12 ? "PM" : "AM";
+  const h12 = hRaw % 12 === 0 ? 12 : hRaw % 12;
+  return `${h12}:${String(mRaw).padStart(2, "0")} ${period}`;
+}
+
+export function formatHumanDate(dateISO: string): string {
+  const [y, m, d] = dateISO.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, (m || 1) - 1, d || 1));
+  return new Intl.DateTimeFormat("en-NG", {
+    timeZone: "UTC",
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  }).format(dt);
+}
+
+export function formatRelativeTime(isoString?: string, now: Date = new Date()): string {
+  if (!isoString) return "";
+  const diffSec = Math.max(0, Math.floor((now.getTime() - new Date(isoString).getTime()) / 1000));
+  if (diffSec < 60) return "just now";
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const diffDay = Math.floor(diffHr / 24);
+  return `${diffDay}d ago`;
+}
+
+/**
+ * Merges base weekly schedule slots, date-specific overrides, and impromptu sessions
+ * for a given dateISO (YYYY-MM-DD). Overrides for other dates are ignored automatically.
+ */
+export function resolveMergedDaySchedule(params: {
+  dateISO: string;
+  slots: ScheduleSlot[];
+  overrides: DayOverride[];
+  impromptu: ImpromptuSession[];
+  courses: Course[];
+  venues: Venue[];
+}): MergedClassSession[] {
+  const { dateISO, slots, overrides, impromptu, courses, venues } = params;
+  const dayOfWeek = getDayOfWeekFromISO(dateISO);
+
+  const courseMap = new Map(courses.map((c) => [c.id, c]));
+  const venueMap = new Map(venues.map((v) => [v.id, v]));
+  const overrideBySlot = new Map(
+    overrides.filter((o) => o.date === dateISO).map((o) => [o.slotId, o])
+  );
+
+  const mergedSlots: MergedClassSession[] = slots
+    .filter((slot) => slot.active && slot.dayOfWeek === dayOfWeek)
+    .map((slot) => {
+      const course = courseMap.get(slot.courseId);
+      const originalVenue = venueMap.get(slot.defaultVenueId) ?? null;
+      const override = overrideBySlot.get(slot.id);
+
+      const status = override ? override.status : "normal";
+      const resolvedVenue =
+        override?.newVenueId ? (venueMap.get(override.newVenueId) ?? originalVenue) : originalVenue;
+
+      const startTime = override?.newStartTime || slot.startTime;
+      const endTime = override?.newEndTime || slot.endTime;
+
+      return {
+        key: slot.id,
+        source: "slot",
+        slotId: slot.id,
+        date: dateISO,
+        courseId: slot.courseId,
+        courseCode: course?.code ?? slot.courseId.toUpperCase(),
+        courseTitle: course?.title ?? "Course",
+        isElective: course?.isElective ?? false,
+        sessionType: slot.type,
+        startTime,
+        endTime,
+        originalStartTime: slot.startTime,
+        originalEndTime: slot.endTime,
+        status,
+        venue: override?.customVenueName ? null : resolvedVenue,
+        customVenueName: override?.customVenueName,
+        originalVenue,
+        lecturer: slot.lecturer || course?.lecturer || "TBA",
+        reason: override?.reason,
+        updatedByName: override?.updatedByName,
+        updatedByRole: override?.updatedByRole,
+        updatedAt: override?.updatedAt,
+      };
+    });
+
+  const mergedImpromptu: MergedClassSession[] = impromptu
+    .filter((item) => item.date === dateISO)
+    .map((item) => {
+      const course = courseMap.get(item.courseId);
+      const resolvedVenue = item.venueId ? (venueMap.get(item.venueId) ?? null) : null;
+
+      return {
+        key: `impromptu_${item.id}`,
+        source: "impromptu",
+        impromptuId: item.id,
+        date: dateISO,
+        courseId: item.courseId,
+        courseCode: course?.code ?? item.courseId.toUpperCase(),
+        courseTitle: course?.title ?? "Special Session",
+        isElective: course?.isElective ?? false,
+        sessionType: item.kind,
+        startTime: item.startTime,
+        endTime: item.endTime,
+        originalStartTime: item.startTime,
+        originalEndTime: item.endTime,
+        status: "impromptu",
+        venue: item.customVenueName ? null : resolvedVenue,
+        customVenueName: item.customVenueName,
+        originalVenue: resolvedVenue,
+        lecturer: course?.lecturer || "Course Rep Notice",
+        reason: item.note,
+        impromptuTitle: item.title,
+        updatedByName: item.updatedByName,
+        updatedByRole: item.updatedByRole,
+        updatedAt: item.updatedAt,
+      };
+    });
+
+  return [...mergedSlots, ...mergedImpromptu].sort(
+    (a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime)
+  );
+}
+
+export interface NowNextResult {
+  kind: "ongoing" | "next" | "done" | "empty";
+  session: MergedClassSession | null;
+  minutesDelta: number;
+}
+
+/**
+ * Picks the currently ongoing or next upcoming non-cancelled class for today.
+ */
+export function selectNowOrNextSession(
+  sessions: MergedClassSession[],
+  nowMinutes: number
+): NowNextResult {
+  if (sessions.length === 0) {
+    return { kind: "empty", session: null, minutesDelta: 0 };
+  }
+
+  const active = sessions.filter((s) => s.status !== "cancelled");
+  const pool = active.length > 0 ? active : sessions;
+
+  const ongoing = pool.find((s) => {
+    const start = timeToMinutes(s.startTime);
+    const end = timeToMinutes(s.endTime);
+    return nowMinutes >= start && nowMinutes < end;
+  });
+
+  if (ongoing) {
+    return {
+      kind: "ongoing",
+      session: ongoing,
+      minutesDelta: Math.max(0, timeToMinutes(ongoing.endTime) - nowMinutes),
+    };
+  }
+
+  const next = pool.find((s) => timeToMinutes(s.startTime) > nowMinutes);
+  if (next) {
+    return {
+      kind: "next",
+      session: next,
+      minutesDelta: Math.max(0, timeToMinutes(next.startTime) - nowMinutes),
+    };
+  }
+
+  return { kind: "done", session: null, minutesDelta: 0 };
+}

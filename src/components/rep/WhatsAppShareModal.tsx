@@ -1,0 +1,103 @@
+"use client";
+
+import { BellRing, Check, Copy, Share2, X } from "lucide-react";
+import { useState } from "react";
+import { buildWhatsAppShareUrl } from "@/lib/whatsapp";
+
+interface WhatsAppShareModalProps {
+  open: boolean;
+  pushSentCount: number;
+  whatsappText: string;
+  onClose: () => void;
+}
+
+export function WhatsAppShareModal({
+  open,
+  pushSentCount,
+  whatsappText,
+  onClose,
+}: WhatsAppShareModalProps) {
+  const [copied, setCopied] = useState(false);
+
+  if (!open) return null;
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(whatsappText);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Ignore clipboard failure
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-0 sm:items-center sm:p-4"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-md rounded-t-2xl border border-slate-200 bg-white p-5 shadow-xl sm:rounded-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+              <BellRing className="h-5 w-5" />
+            </span>
+            <div>
+              <h3 className="text-base font-extrabold text-slate-900">
+                Update Published Live!
+              </h3>
+              <p className="text-xs font-medium text-slate-500">
+                Web Push sent to <strong>{pushSentCount}</strong> subscribed{" "}
+                {pushSentCount === 1 ? "device" : "devices"}.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <pre className="mt-4 max-h-56 overflow-y-auto whitespace-pre-wrap rounded-xl border border-slate-200 bg-slate-50 p-3 font-sans text-xs leading-relaxed text-slate-800">
+          {whatsappText}
+        </pre>
+
+        <div className="mt-4 grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-3 text-xs font-bold text-slate-800 hover:bg-slate-50"
+          >
+            {copied ? (
+              <>
+                <Check className="h-4 w-4 text-emerald-600" />
+                Copied!
+              </>
+            ) : (
+              <>
+                <Copy className="h-4 w-4" />
+                Copy Text
+              </>
+            )}
+          </button>
+
+          <a
+            href={buildWhatsAppShareUrl(whatsappText)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-3 text-xs font-bold text-white hover:bg-emerald-700"
+          >
+            <Share2 className="h-4 w-4" />
+            Share to WhatsApp
+          </a>
+        </div>
+      </div>
+    </div>
+  );
+}
