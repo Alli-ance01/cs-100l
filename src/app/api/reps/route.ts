@@ -30,7 +30,8 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
     console.error("GET /api/reps error:", err);
-    return NextResponse.json({ error: "Failed to verify rep." }, { status: 500 });
+    const message = err instanceof Error ? err.message : "Failed to verify rep.";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
 

@@ -48,9 +48,10 @@ export default function RepConsolePage() {
       const res = await fetch("/api/reps", {
         headers: { Authorization: `Bearer ${token}` },
       });
-      const json = await res.json();
+      const rawText = await res.text();
+      const json = rawText ? JSON.parse(rawText) : {};
       if (!res.ok) {
-        throw new Error(json.error || "Not authorized as a Course Rep.");
+        throw new Error(json.error || `Server error (${res.status}) verifying Course Rep.`);
       }
       setCurrentRep(json.currentRep);
       setReps(json.reps || []);

@@ -3,20 +3,39 @@ import { getAuth, type Auth } from "firebase-admin/auth";
 import { getFirestore, type Firestore } from "firebase-admin/firestore";
 import type { RepProfile } from "./types";
 
+function normalizePrivateKey(raw?: string): string | undefined {
+  if (!raw) return undefined;
+  let cleaned = raw.trim();
+  if (
+    (cleaned.startsWith('"') && cleaned.endsWith('"')) ||
+    (cleaned.startsWith("'") && cleaned.endsWith("'"))
+  ) {
+    cleaned = cleaned.slice(1, -1);
+  }
+  return cleaned.replace(/\\n/g, "\n");
+}
+
 function getServiceAccountCredential() {
   const rawJson = process.env.FIREBASE_ADMIN_SERVICE_ACCOUNT_JSON;
   if (rawJson) {
-    const parsed = JSON.parse(rawJson);
+    let cleanedJson = rawJson.trim();
+    if (
+      (cleanedJson.startsWith("'") && cleanedJson.endsWith("'")) ||
+      (cleanedJson.startsWith('"') && cleanedJson.endsWith('"'))
+    ) {
+      cleanedJson = cleanedJson.slice(1, -1);
+    }
+    const parsed = JSON.parse(cleanedJson);
     return cert({
       projectId: parsed.project_id,
       clientEmail: parsed.client_email,
-      privateKey: parsed.private_key?.replace(/\\n/g, "\n"),
+      privateKey: normalizePrivateKey(parsed.private_key),
     });
   }
 
-  const projectId = process.env.FIREBASE_ADMIN_PROJECT_ID;
-  const clientEmail = process.env.FIREBASE_ADMIN_CLIENT_EMAIL;
-  const privateKey = process.env.FIREBASE_ADMIN_PRIVATE_KEY?.replace(/\\n/g, "\n");
+  const projectId = process.env.FIREBASE_ADMIN_PROJECT_ID?.trim();
+  const clientEmail = process.env.FIREBASE_ADMIN_CLIENT_EMAIL?.trim();
+  const privateKey = normalizePrivateKey(process.env.FIREBASE_ADMIN_PRIVATE_KEY);
 
   if (projectId && clientEmail && privateKey) {
     return cert({ projectId, clientEmail, privateKey });
