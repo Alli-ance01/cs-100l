@@ -36,5 +36,9 @@
     "tailwindcss": "4.3.3",
     "typescript": "^5",
     "vite": "^8.4.3"
+  },
+  "overrides": {
+    "jwks-rsa": "3.2.2",
+    "jose": "4.15.9"
   }
 }
