@@ -64,9 +64,17 @@ export function PushAlertBar({
       }
 
       try {
-        const reg = await navigator.serviceWorker.ready;
-        const sub = await reg.pushManager.getSubscription();
-        if (!cancelled) setStatus(sub ? "enabled" : "prompt");
+        const reg = await navigator.serviceWorker.getRegistration("/");
+        if (reg) {
+          const sub = await reg.pushManager.getSubscription();
+          if (!cancelled) setStatus(sub ? "enabled" : "prompt");
+        } else {
+          const registered = await navigator.serviceWorker.register("/sw.js", {
+            scope: "/",
+          });
+          const sub = await registered.pushManager.getSubscription();
+          if (!cancelled) setStatus(sub ? "enabled" : "prompt");
+        }
       } catch {
         if (!cancelled) setStatus("prompt");
       }
@@ -185,6 +193,13 @@ export function PushAlertBar({
           <span className="inline-flex items-center gap-1 text-xs font-semibold text-rose-700">
             <BellOff className="h-3.5 w-3.5" />
             Notifications blocked in browser
+          </span>
+        ) : null}
+
+        {status === "unsupported" ? (
+          <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500">
+            <BellOff className="h-3.5 w-3.5" />
+            Push unavailable (use HTTPS &amp; normal tab)
           </span>
         ) : null}
       </div>
