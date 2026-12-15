@@ -68,10 +68,9 @@ export function FirebaseSetupBanner() {
         </ol>
 
         <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
-          Once configured, restart the dev server, open{" "}
-          <strong className="text-slate-900">/rep</strong>, sign in with your Lead
-          Rep email, and click{" "}
-          <strong className="text-slate-900">Load Sample UI 100L Data</strong>.
+          Once configured, restart the server, open{" "}
+          <strong className="text-slate-900">/rep</strong>, and sign in with your Lead
+          Rep account to configure your courses and timetable.
         </div>
       </div>
     </div>

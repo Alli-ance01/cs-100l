@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { SEED_COURSES, SEED_SLOTS, SEED_VENUES } from "../seed-data";
 import {
   formatDurationMinutes,
   formatTime12h,
@@ -8,7 +7,80 @@ import {
   resolveMergedDaySchedule,
   selectNowOrNextSession,
 } from "../time";
-import type { DayOverride, ImpromptuSession } from "../types";
+import type { Course, DayOverride, ImpromptuSession, ScheduleSlot, Venue } from "../types";
+
+const FIXTURE_VENUES: Venue[] = [
+  {
+    id: "science-lt",
+    name: "Faculty of Science Lecture Theatre (SLT)",
+    shortCode: "SLT",
+    building: "Faculty of Science",
+    landmarkNote: "Main Science LT",
+    mapsUrl: "https://maps.google.com/?q=SLT+UI",
+  },
+  {
+    id: "llt",
+    name: "Large Lecture Theatre (LLT)",
+    shortCode: "LLT",
+    building: "Faculty of Science",
+    landmarkNote: "Behind Chemistry block",
+    mapsUrl: "https://maps.google.com/?q=LLT+UI",
+  },
+  {
+    id: "ui-cbt",
+    name: "UI CBT Centre",
+    shortCode: "CBT",
+    building: "Ajibode",
+    landmarkNote: "CBT complex",
+    mapsUrl: "https://maps.google.com/?q=CBT+UI",
+  },
+];
+
+const FIXTURE_COURSES: Course[] = [
+  {
+    id: "csc-101",
+    code: "CSC 101",
+    title: "Introduction to Computer Science",
+    units: 3,
+    isElective: false,
+    lecturer: "Dr. A. Adeyemi",
+    active: true,
+  },
+  {
+    id: "ges-101",
+    code: "GES 101",
+    title: "Use of English",
+    units: 2,
+    isElective: false,
+    lecturer: "GES Coordinator",
+    active: true,
+  },
+];
+
+const FIXTURE_SLOTS: ScheduleSlot[] = [
+  {
+    id: "mon-csc101",
+    dayOfWeek: 1,
+    startTime: "08:00",
+    endTime: "10:00",
+    courseId: "csc-101",
+    type: "lecture",
+    defaultVenueId: "science-lt",
+    lecturer: "Dr. A. Adeyemi",
+    active: true,
+  },
+  {
+    id: "mon-ges101",
+    dayOfWeek: 1,
+    startTime: "14:00",
+    endTime: "16:00",
+    courseId: "ges-101",
+    type: "lecture",
+    defaultVenueId: "llt",
+    lecturer: "GES Coordinator",
+    active: true,
+  },
+];
 
 describe("time & schedule resolution", () => {
   it("parses day of week correctly (Monday = 1, Saturday = 6)", () => {
@@ -45,11 +117,11 @@ describe("time & schedule resolution", () => {
 
     const mondayThisWeek = resolveMergedDaySchedule({
       dateISO: "2026-12-14",
-      slots: SEED_SLOTS,
+      slots: FIXTURE_SLOTS,
       overrides,
       impromptu: [],
-      courses: SEED_COURSES,
-      venues: SEED_VENUES,
+      courses: FIXTURE_COURSES,
+      venues: FIXTURE_VENUES,
     });
 
     const csc101Today = mondayThisWeek.find((s) => s.slotId === "mon-csc101");
@@ -60,11 +132,11 @@ describe("time & schedule resolution", () => {
     // Next Monday (2026-12-21) automatically resets to normal
     const nextMonday = resolveMergedDaySchedule({
       dateISO: "2026-12-21",
-      slots: SEED_SLOTS,
+      slots: FIXTURE_SLOTS,
       overrides,
       impromptu: [],
-      courses: SEED_COURSES,
-      venues: SEED_VENUES,
+      courses: FIXTURE_COURSES,
+      venues: FIXTURE_VENUES,
     });
 
     const csc101NextWeek = nextMonday.find((s) => s.slotId === "mon-csc101");
@@ -92,11 +164,11 @@ describe("time & schedule resolution", () => {
 
     const sessions = resolveMergedDaySchedule({
       dateISO: "2026-12-14",
-      slots: SEED_SLOTS,
+      slots: FIXTURE_SLOTS,
       overrides: [],
       impromptu,
-      courses: SEED_COURSES,
-      venues: SEED_VENUES,
+      courses: FIXTURE_COURSES,
+      venues: FIXTURE_VENUES,
     });
 
     expect(sessions[sessions.length - 1]?.status).toBe("impromptu");
@@ -106,20 +178,18 @@ describe("time & schedule resolution", () => {
   it("selects ongoing or next upcoming non-cancelled class", () => {
     const sessions = resolveMergedDaySchedule({
       dateISO: "2026-12-14",
-      slots: SEED_SLOTS,
+      slots: FIXTURE_SLOTS,
       overrides: [],
       impromptu: [],
-      courses: SEED_COURSES,
-      venues: SEED_VENUES,
+      courses: FIXTURE_COURSES,
+      venues: FIXTURE_VENUES,
     });
 
-    // At 08:30 (510 mins), CSC 101 (08:00-10:00) is ongoing with 90m left
     const ongoing = selectNowOrNextSession(sessions, 510);
     expect(ongoing.kind).toBe("ongoing");
     expect(ongoing.session?.courseCode).toBe("CSC 101");
     expect(ongoing.minutesDelta).toBe(90);
 
-    // At 12:30 (750 mins), GES 101 (14:00-16:00) is next in 90m
     const next = selectNowOrNextSession(sessions, 750);
     expect(next.kind).toBe("next");
     expect(next.session?.courseCode).toBe("GES 101");
