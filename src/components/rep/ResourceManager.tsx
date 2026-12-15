@@ -1,0 +1,479 @@
+"use client";
+
+import {
+  BookOpen,
+  CheckCircle2,
+  ExternalLink,
+  FileText,
+  FolderOpen,
+  Info,
+  Loader2,
+  Pin,
+  Plus,
+  Share2,
+  Trash2,
+  Video,
+} from "lucide-react";
+import { useMemo, useState } from "react";
+import { useToast } from "@/components/ToastProvider";
+import { CustomSelect } from "@/components/ui/CustomSelect";
+import { Toggle } from "@/components/ui/Toggle";
+import { getFriendlyErrorMessage } from "@/lib/errors";
+import { resolveResourceLink } from "@/lib/resource-links";
+import { formatRelativeTime } from "@/lib/time";
+import type { Course, CourseResource, ResourceCategory } from "@/lib/types";
+import { buildWhatsAppShareUrl } from "@/lib/whatsapp";
+
+interface ResourceManagerProps {
+  getIdToken: () => Promise<string>;
+  courses: Course[];
+  resources: CourseResource[];
+  onPublished: (res: {
+    pushSentCount: number;
+    pushWarning?: string;
+    whatsappText: string;
+  }) => void;
+}
+
+const INPUT_CLS =
+  "w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-amber-400";
+
+const CATEGORY_OPTIONS: { value: ResourceCategory; label: string }[] = [
+  { value: "lecture_note", label: "Lecture Notes / Slides" },
+  { value: "textbook", label: "Textbook / PDF Book" },
+  { value: "past_questions", label: "Past Questions" },
+  { value: "lab_manual", label: "Lab / Practical Manual" },
+  { value: "video", label: "Video Tutorial / Recording" },
+  { value: "other", label: "Other Material" },
+];
+
+const CATEGORY_SHORT_LABELS: Record<ResourceCategory, string> = {
+  lecture_note: "Lecture Notes",
+  textbook: "Textbook",
+  past_questions: "Past Questions",
+  lab_manual: "Lab Manual",
+  video: "Video",
+  other: "Material",
+};
+
+export function ResourceManager({
+  getIdToken,
+  courses,
+  resources,
+  onPublished,
+}: ResourceManagerProps) {
+  const toast = useToast();
+  const [courseId, setCourseId] = useState(courses[0]?.id || "");
+  const [category, setCategory] = useState<ResourceCategory>("lecture_note");
+  const [title, setTitle] = useState("");
+  const [url, setUrl] = useState("");
+  const [fileSize, setFileSize] = useState("");
+  const [description, setDescription] = useState("");
+  const [pinned, setPinned] = useState(false);
+  const [sendPush, setSendPush] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
+
+  const [filterCourseId, setFilterCourseId] = useState("all");
+  const [pinningId, setPinningId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  const courseOptions = useMemo(
+    () => courses.map((c) => ({ value: c.id, label: c.code, sublabel: c.title })),
+    [courses]
+  );
+
+  const filterCourseOptions = useMemo(
+    () => [
+      { value: "all", label: "All Courses", sublabel: `${resources.length} total files` },
+      ...courses.map((c) => ({ value: c.id, label: c.code, sublabel: c.title })),
+    ],
+    [courses, resources.length]
+  );
+
+  const liveLinkPreview = useMemo(() => {
+    const trimmed = url.trim();
+    if (!/^https?:\/\/\S+/i.test(trimmed)) return null;
+    return resolveResourceLink(trimmed);
+  }, [url]);
+
+  const filteredResources = useMemo(() => {
+    const list =
+      filterCourseId === "all"
+        ? resources
+        : resources.filter((r) => r.courseId === filterCourseId);
+    return list.slice().sort((a, b) => {
+      if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
+      return b.createdAt.localeCompare(a.createdAt);
+    });
+  }, [resources, filterCourseId]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const effectiveCourse = courseId || courses[0]?.id;
+    if (!effectiveCourse) {
+      setErrorMsg("Add courses in Setup first.");
+      return;
+    }
+
+    setErrorMsg("");
+    setBusy(true);
+    try {
+      const token = await getIdToken();
+      const res = await fetch("/api/resources", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          courseId: effectiveCourse,
+          category,
+          title: title.trim(),
+          url: url.trim(),
+          fileSize: fileSize.trim() || undefined,
+          description: description.trim() || undefined,
+          pinned,
+          sendPush,
+        }),
+      });
+      const raw = await res.text();
+      const json = raw ? JSON.parse(raw) : {};
+      if (!res.ok) throw new Error(json.error || "Failed to save study material.");
+
+      setTitle("");
+      setUrl("");
+      setFileSize("");
+      setDescription("");
+      setPinned(false);
+
+      if (sendPush) {
+        onPublished({
+          pushSentCount: json.pushSentCount ?? 0,
+          pushWarning: json.pushWarning,
+          whatsappText: json.whatsappText ?? "",
+        });
+      }
+      toast.success("Material added to Library!");
+    } catch (err) {
+      const msg = getFriendlyErrorMessage(err, "Failed to save study material.");
+      setErrorMsg(msg);
+      toast.error(msg);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleTogglePin = async (item: CourseResource) => {
+    setPinningId(item.id);
+    try {
+      const token = await getIdToken();
+      const nextPinned = !item.pinned;
+      const res = await fetch("/api/resources", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ id: item.id, pinned: nextPinned }),
+      });
+      if (!res.ok) throw new Error("Could not update pin state.");
+      toast.success(nextPinned ? "Material pinned to top." : "Material unpinned.");
+    } catch (err) {
+      toast.error(getFriendlyErrorMessage(err, "Failed to update pin."));
+    } finally {
+      setPinningId(null);
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    if (confirmDeleteId !== id) {
+      setConfirmDeleteId(id);
+      setTimeout(() => setConfirmDeleteId((c) => (c === id ? null : c)), 3500);
+      return;
+    }
+    setDeletingId(id);
+    try {
+      const token = await getIdToken();
+      const res = await fetch("/api/resources", {
+        method: "DELETE",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ id }),
+      });
+      if (!res.ok) throw new Error("Could not delete material.");
+      setConfirmDeleteId(null);
+      toast.success("Material removed from Library.");
+    } catch (err) {
+      toast.error(getFriendlyErrorMessage(err, "Failed to delete material."));
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <form
+        onSubmit={handleSubmit}
+        className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900"
+      >
+        <div className="flex items-center gap-2">
+          <BookOpen className="h-4 w-4 text-amber-500" />
+          <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+            Add Study Material / PDF to Library
+          </h3>
+        </div>
+
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <CustomSelect
+            value={courseId || courses[0]?.id || ""}
+            onChange={setCourseId}
+            options={courseOptions}
+            placeholder="Select course"
+          />
+
+          <CustomSelect
+            value={category}
+            onChange={(v) => setCategory(v as ResourceCategory)}
+            options={CATEGORY_OPTIONS}
+          />
+        </div>
+
+        <input
+          type="text"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="Material title (e.g. MTH 101 — Set Theory & Logic Notes)"
+          className={INPUT_CLS}
+          required
+        />
+
+        <div className="space-y-1.5">
+          <input
+            type="url"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            placeholder="Paste Google Drive PDF link, direct .pdf URL, or YouTube/LMS link"
+            className={INPUT_CLS}
+            required
+          />
+
+          {liveLinkPreview ? (
+            <div
+              className={`flex items-center gap-1.5 rounded-xl px-3 py-2 text-[11px] font-bold ${
+                liveLinkPreview.canEmbedPreview
+                  ? "border border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300"
+                  : "border border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-300"
+              }`}
+            >
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+              <span>
+                {liveLinkPreview.provider === "gdrive_file"
+                  ? "Google Drive PDF detected — In-app Reader & 1-Tap Download enabled!"
+                  : liveLinkPreview.provider === "direct_pdf"
+                  ? "Direct PDF detected — In-app Reader & 1-Tap Download enabled!"
+                  : liveLinkPreview.provider === "gdrive_folder"
+                  ? "Google Drive folder detected — Opens directly in Drive."
+                  : liveLinkPreview.provider === "youtube"
+                  ? "YouTube link detected — Opens directly in YouTube."
+                  : "External link detected — Opens cleanly in a new tab."}
+              </span>
+            </div>
+          ) : (
+            <p className="flex items-start gap-1.5 rounded-xl bg-slate-50 px-3 py-2 text-[11px] text-slate-600 dark:bg-slate-950 dark:text-slate-400">
+              <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-500" />
+              <span>
+                <strong>Google Drive Tip:</strong> Set file sharing to{" "}
+                <span className="font-semibold text-slate-800 dark:text-slate-200">
+                  Anyone with the link → Viewer
+                </span>{" "}
+                so coursemates can read in-app and download in 1 tap.
+              </span>
+            </p>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <input
+            type="text"
+            value={fileSize}
+            onChange={(e) => setFileSize(e.target.value)}
+            placeholder="Size (optional, e.g. 4.2 MB)"
+            className={INPUT_CLS}
+          />
+          <input
+            type="text"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Short note (optional, e.g. Weeks 1–3 chapters + exercises)"
+            className={`${INPUT_CLS} sm:col-span-2`}
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <div className="flex flex-wrap items-center gap-4">
+            <Toggle size="sm" checked={sendPush} onChange={setSendPush} label="Send Push" />
+            <Toggle size="sm" checked={pinned} onChange={setPinned} label="Pin Material" />
+          </div>
+
+          <button
+            type="submit"
+            disabled={busy || courses.length === 0}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300"
+          >
+            {busy ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Plus className="h-3.5 w-3.5" />
+            )}
+            {busy ? "Saving..." : "Add to Library"}
+          </button>
+        </div>
+
+        {errorMsg ? (
+          <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">
+            {errorMsg}
+          </p>
+        ) : null}
+      </form>
+
+      {/* Uploaded Resources List */}
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            Uploaded Materials ({filteredResources.length})
+          </h3>
+          <div className="w-48">
+            <CustomSelect
+              value={filterCourseId}
+              onChange={setFilterCourseId}
+              options={filterCourseOptions}
+              placeholder="Filter course"
+            />
+          </div>
+        </div>
+
+        {filteredResources.length === 0 ? (
+          <div className="rounded-xl border border-slate-200 bg-white p-5 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+            No study materials uploaded in this view yet.
+          </div>
+        ) : (
+          filteredResources.map((item) => {
+            const resolved = resolveResourceLink(item.url);
+            const shareText = [
+              `📚 *${item.courseCode} — ${item.title}*`,
+              ...(item.description ? [item.description] : []),
+              `Link: ${item.url}`,
+            ].join("\n");
+
+            return (
+              <div
+                key={item.id}
+                className={`flex items-start justify-between gap-3 rounded-xl bg-white px-3.5 py-3 dark:bg-slate-900 ${
+                  item.pinned
+                    ? "border-2 border-amber-400"
+                    : "border border-slate-200 dark:border-slate-800"
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                    <span className="rounded bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-400 dark:bg-slate-800">
+                      {item.courseCode}
+                    </span>
+                    <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                      {CATEGORY_SHORT_LABELS[item.category] || "Material"}
+                    </span>
+                    {item.fileSize ? (
+                      <span className="font-mono text-[10px] font-semibold text-slate-400">
+                        {item.fileSize}
+                      </span>
+                    ) : null}
+                  </div>
+
+                  <div className="mt-1 flex items-center gap-1.5 text-sm font-bold text-slate-900 dark:text-white">
+                    {item.category === "video" ? (
+                      <Video className="h-3.5 w-3.5 shrink-0 text-violet-500" />
+                    ) : resolved.provider === "gdrive_folder" ? (
+                      <FolderOpen className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+                    ) : (
+                      <FileText className="h-3.5 w-3.5 shrink-0 text-sky-500" />
+                    )}
+                    <span className="truncate">{item.title}</span>
+                  </div>
+
+                  <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                    <span>
+                      {resolved.providerLabel} · {formatRelativeTime(item.createdAt)}
+                    </span>
+                    <a
+                      href={item.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-0.5 font-bold text-sky-700 hover:underline dark:text-sky-400"
+                    >
+                      Source <ExternalLink className="h-3 w-3" />
+                    </a>
+                  </div>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-1">
+                  <a
+                    href={buildWhatsAppShareUrl(shareText)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-lg p-1.5 text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-500/15"
+                    title="Share on WhatsApp"
+                    aria-label="Share material on WhatsApp"
+                  >
+                    <Share2 className="h-4 w-4" />
+                  </a>
+
+                  <button
+                    type="button"
+                    disabled={pinningId === item.id}
+                    onClick={() => handleTogglePin(item)}
+                    className={`rounded-lg p-1.5 transition ${
+                      item.pinned
+                        ? "bg-amber-100 text-amber-700 dark:bg-amber-400/20 dark:text-amber-300"
+                        : "text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                    }`}
+                    title={item.pinned ? "Unpin material" : "Pin material"}
+                    aria-label={item.pinned ? "Unpin material" : "Pin material"}
+                  >
+                    {pinningId === item.id ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Pin className="h-4 w-4" />
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={deletingId === item.id}
+                    onClick={() => handleDelete(item.id)}
+                    className={`inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-bold transition ${
+                      confirmDeleteId === item.id
+                        ? "bg-rose-600 text-white"
+                        : "text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
+                    }`}
+                    aria-label="Delete material"
+                  >
+                    {deletingId === item.id ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Trash2 className="h-4 w-4" />
+                    )}
+                    {confirmDeleteId === item.id ? "Confirm?" : null}
+                  </button>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+}

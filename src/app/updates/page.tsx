@@ -51,6 +51,9 @@ export default function UpdatesPage() {
         (a) => a.type === "virtual_link" || a.type === "venue_changed" || a.type === "delayed"
       );
     }
+    if (filter === "task") {
+      return data.alerts.filter((a) => a.type === "task" || a.type === "resource");
+    }
     return data.alerts.filter((a) => a.type === filter);
   }, [data.alerts, filter]);
 
@@ -78,6 +81,8 @@ export default function UpdatesPage() {
         ? "bg-violet-600 text-white"
         : alert.type === "task"
         ? "bg-amber-400 text-slate-950"
+        : alert.type === "resource"
+        ? "bg-cyan-600 text-white"
         : alert.type === "opendesk"
         ? "bg-teal-600 text-white"
         : "bg-slate-900 text-white";
@@ -101,7 +106,11 @@ export default function UpdatesPage() {
             <span
               className={`rounded-md px-2 py-0.5 text-[11px] font-extrabold uppercase ${badgeColor}`}
             >
-              {alert.type === "general" ? "Announcement" : alert.type.replace(/_/g, " ")}
+              {alert.type === "general"
+                ? "Announcement"
+                : alert.type === "resource"
+                ? "Library"
+                : alert.type.replace(/_/g, " ")}
             </span>
           </div>
           <span className="text-xs font-medium text-slate-400 dark:text-slate-500">
@@ -189,7 +198,7 @@ export default function UpdatesPage() {
               { id: "all", label: "All" },
               { id: "general", label: "Announcements" },
               { id: "virtual_venue", label: "Links & Venues" },
-              { id: "task", label: "Tasks & LMS" },
+              { id: "task", label: "Tasks & Library" },
               { id: "cancelled", label: "Cancelled" },
             ] as const
           ).map((item) => (

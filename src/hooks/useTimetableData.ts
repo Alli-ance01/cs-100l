@@ -6,6 +6,7 @@ import { getFirebaseClient, isFirebaseClientConfigured } from "@/lib/firebase-cl
 import type {
   AlertItem,
   Course,
+  CourseResource,
   CourseTask,
   DayOverride,
   ImpromptuSession,
@@ -24,6 +25,7 @@ export interface TimetableDataState {
   overrides: DayOverride[];
   impromptu: ImpromptuSession[];
   tasks: CourseTask[];
+  resources: CourseResource[];
   alerts: AlertItem[];
   openDeskPublic: OpenDeskPublicItem[];
 }
@@ -41,6 +43,7 @@ export function useTimetableData(): TimetableDataState {
   const [overrides, setOverrides] = useState<DayOverride[]>([]);
   const [impromptu, setImpromptu] = useState<ImpromptuSession[]>([]);
   const [tasks, setTasks] = useState<CourseTask[]>([]);
+  const [resources, setResources] = useState<CourseResource[]>([]);
   const [alerts, setAlerts] = useState<AlertItem[]>([]);
   const [openDeskPublic, setOpenDeskPublic] = useState<OpenDeskPublicItem[]>([]);
 
@@ -152,6 +155,24 @@ export function useTimetableData(): TimetableDataState {
       onErr
     );
 
+    const resourcesQuery = query(
+      collection(db, "resources"),
+      orderBy("createdAt", "desc"),
+      limit(150)
+    );
+    const unsubResources = onSnapshot(
+      resourcesQuery,
+      (snap) => {
+        setResources(
+          snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<CourseResource, "id">),
+          }))
+        );
+      },
+      onErr
+    );
+
     const alertsQuery = query(
       collection(db, "alerts"),
       orderBy("createdAt", "desc"),
@@ -193,6 +214,7 @@ export function useTimetableData(): TimetableDataState {
       unsubOverrides();
       unsubImpromptu();
       unsubTasks();
+      unsubResources();
       unsubAlerts();
       unsubOpenDesk();
     };
@@ -208,6 +230,7 @@ export function useTimetableData(): TimetableDataState {
     overrides,
     impromptu,
     tasks,
+    resources,
     alerts,
     openDeskPublic,
   };

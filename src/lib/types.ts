@@ -115,6 +115,7 @@ export type AlertType =
   | "impromptu"
   | "reverted"
   | "task"
+  | "resource"
   | "opendesk"
   | "general";
 
@@ -156,6 +157,29 @@ export interface CourseTask {
   pinned?: boolean;
   createdByUid: string;
   createdByName: string;
+  createdAt: string;
+}
+
+export type ResourceCategory =
+  | "lecture_note"
+  | "textbook"
+  | "past_questions"
+  | "lab_manual"
+  | "video"
+  | "other";
+
+export interface CourseResource {
+  id: string;
+  courseId: string;
+  courseCode: string;
+  title: string;
+  category: ResourceCategory;
+  url: string;
+  fileSize?: string;
+  description?: string;
+  pinned?: boolean;
+  uploadedByUid: string;
+  uploadedByName: string;
   createdAt: string;
 }
 

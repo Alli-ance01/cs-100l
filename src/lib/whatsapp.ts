@@ -31,6 +31,7 @@ const HEADERS: Record<AlertType, string> = {
   impromptu: "📢 *IMPROMPTU CLASS / TEST*",
   reverted: "🔄 *SCHEDULE RESTORED*",
   task: "📝 *NEW TASK / ASSIGNMENT*",
+  resource: "📚 *NEW STUDY MATERIAL*",
   opendesk: "💬 *OPENDESK RESPONSE*",
   general: "📣 *CLASS ANNOUNCEMENT*",
 };

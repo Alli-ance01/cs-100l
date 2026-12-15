@@ -2,6 +2,7 @@
 
 import {
   Bell,
+  BookOpen,
   CalendarDays,
   CheckSquare,
   MapPin,
@@ -39,6 +40,7 @@ export function AppShell({
   const bottomNav = [
     { href: "/", label: "Schedule", icon: CalendarDays, badge: 0 },
     { href: "/tasks", label: "Tasks", icon: CheckSquare, badge: upcomingTaskCount },
+    { href: "/resources", label: "Library", icon: BookOpen, badge: 0 },
     { href: "/updates", label: "Notices", icon: Bell, badge: unreadAlertCount },
     { href: "/opendesk", label: "OpenDesk", icon: MessageSquareHeart, badge: 0 },
   ];
@@ -143,7 +145,7 @@ export function AppShell({
 
               {!isOpenDeskMode ? (
                 <nav className="hidden items-center gap-1 sm:flex">
-                  {bottomNav.slice(0, 3).map((item) => {
+                  {bottomNav.slice(0, 4).map((item) => {
                     const active =
                       item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
                     return (
@@ -175,7 +177,7 @@ export function AppShell({
       <main className="mx-auto max-w-3xl px-3.5 py-4 sm:px-4">{children}</main>
 
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-[#090D16]/95 sm:hidden">
-        <div className="grid grid-cols-4 pb-[env(safe-area-inset-bottom)]">
+        <div className="grid grid-cols-5 pb-[env(safe-area-inset-bottom)]">
           {bottomNav.map((item) => {
             const Icon = item.icon;
             const active =
@@ -184,14 +186,14 @@ export function AppShell({
               <Link
                 key={item.href}
                 href={item.href}
-                className={`relative flex flex-col items-center justify-center py-2.5 text-[11px] font-bold transition ${
+                className={`relative flex flex-col items-center justify-center py-2 text-[10px] font-bold transition ${
                   active
                     ? "text-slate-900 dark:text-amber-400"
                     : "text-slate-500 dark:text-slate-400"
                 }`}
               >
                 {active ? (
-                  <span className="absolute top-0 h-0.5 w-8 rounded-full bg-slate-900 dark:bg-amber-400" />
+                  <span className="absolute top-0 h-0.5 w-7 rounded-full bg-slate-900 dark:bg-amber-400" />
                 ) : null}
                 <div className="relative">
                   <Icon className={`h-5 w-5 ${active ? "stroke-[2.5]" : "stroke-[1.75]"}`} />
@@ -201,7 +203,7 @@ export function AppShell({
                     </span>
                   ) : null}
                 </div>
-                <span className="mt-1">{item.label}</span>
+                <span className="mt-0.5 truncate">{item.label}</span>
               </Link>
             );
           })}

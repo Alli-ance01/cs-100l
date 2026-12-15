@@ -38,6 +38,11 @@ service cloud.firestore {
       allow write: if isActiveRep();
     }
 
+    match /resources/{resourceId} {
+      allow read: if true;
+      allow write: if isActiveRep();
+    }
+
     match /alerts/{alertId} {
       allow read: if true;
       // Written via Server Admin SDK (/api/alerts/publish & /api/tasks & /api/opendesk)

@@ -1,5 +1,13 @@
-const CACHE_NAME = "csdesk-shell-v6";
-const SHELL_URLS = ["/", "/tasks", "/updates", "/opendesk", "/venues", "/manifest.json"];
+const CACHE_NAME = "csdesk-shell-v7";
+const SHELL_URLS = [
+  "/",
+  "/tasks",
+  "/resources",
+  "/updates",
+  "/opendesk",
+  "/venues",
+  "/manifest.json",
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

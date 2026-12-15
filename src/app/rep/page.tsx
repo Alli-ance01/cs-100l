@@ -13,6 +13,7 @@ import { FirebaseSetupBanner } from "@/components/FirebaseSetupBanner";
 import { AnnouncementManager } from "@/components/rep/AnnouncementManager";
 import { OpenDeskInbox } from "@/components/rep/OpenDeskInbox";
 import { QuickUpdatePanel } from "@/components/rep/QuickUpdatePanel";
+import { ResourceManager } from "@/components/rep/ResourceManager";
 import { TaskManager } from "@/components/rep/TaskManager";
 import { TeamManager } from "@/components/rep/TeamManager";
 import { TimetableManager } from "@/components/rep/TimetableManager";
@@ -27,7 +28,7 @@ import { getFriendlyErrorMessage } from "@/lib/errors";
 import { getFirebaseClient } from "@/lib/firebase-client";
 import type { RepProfile } from "@/lib/types";
 
-type RepTab = "live" | "tasks" | "notices" | "opendesk" | "setup";
+type RepTab = "live" | "tasks" | "library" | "notices" | "opendesk" | "setup";
 type SetupSubTab = "timetable" | "venues" | "team";
 
 export default function RepConsolePage() {
@@ -169,7 +170,7 @@ export default function RepConsolePage() {
                 Course Rep Console
               </h1>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Sign in to post virtual links, tasks, announcements, and manage OpenDesk.
+                Sign in to post virtual links, tasks, study PDFs, notices, and manage OpenDesk.
               </p>
             </div>
           </div>
@@ -274,11 +275,12 @@ export default function RepConsolePage() {
             </div>
           </div>
 
-          <div className="no-scrollbar flex gap-1 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-1.5 dark:border-slate-800 dark:bg-slate-900 sm:grid sm:grid-cols-5">
+          <div className="no-scrollbar flex gap-1 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-1.5 dark:border-slate-800 dark:bg-slate-900 sm:grid sm:grid-cols-6">
             {(
               [
                 { id: "live", label: "Live" },
                 { id: "tasks", label: "Tasks" },
+                { id: "library", label: "Library" },
                 { id: "notices", label: "Notices" },
                 { id: "opendesk", label: "OpenDesk", badge: pendingDeskCount },
                 { id: "setup", label: "Setup" },
@@ -321,6 +323,15 @@ export default function RepConsolePage() {
               getIdToken={getIdToken}
               courses={data.courses}
               tasks={data.tasks}
+              onPublished={handlePublished}
+            />
+          ) : null}
+
+          {tab === "library" ? (
+            <ResourceManager
+              getIdToken={getIdToken}
+              courses={data.courses}
+              resources={data.resources}
               onPublished={handlePublished}
             />
           ) : null}
