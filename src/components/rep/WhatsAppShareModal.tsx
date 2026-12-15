@@ -2,6 +2,7 @@
 
 import { AlertTriangle, BellRing, Check, Copy, Share2, X } from "lucide-react";
 import { useState } from "react";
+import { useToast } from "@/components/ToastProvider";
 import { buildWhatsAppShareUrl } from "@/lib/whatsapp";
 
 interface WhatsAppShareModalProps {
@@ -19,6 +20,7 @@ export function WhatsAppShareModal({
   whatsappText,
   onClose,
 }: WhatsAppShareModalProps) {
+  const toast = useToast();
   const [copied, setCopied] = useState(false);
 
   if (!open) return null;
@@ -27,9 +29,10 @@ export function WhatsAppShareModal({
     try {
       await navigator.clipboard.writeText(whatsappText);
       setCopied(true);
+      toast.success("WhatsApp alert copied to clipboard!");
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      // Ignore clipboard failure
+      toast.error("Could not copy text.");
     }
   };
 

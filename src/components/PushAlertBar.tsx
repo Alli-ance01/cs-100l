@@ -1,7 +1,10 @@
 "use client";
 
-import { Bell, BellOff, Download, Filter, Send, Smartphone } from "lucide-react";
+import { Bell, BellOff, Download, Filter, Smartphone } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useToast } from "@/components/ToastProvider";
+import { Toggle } from "@/components/ui/Toggle";
+import { getFriendlyErrorMessage } from "@/lib/errors";
 
 interface PushAlertBarProps {
   selectedCourseIds: string[] | null;
@@ -31,13 +34,11 @@ export function PushAlertBar({
   totalCoursesCount,
   onOpenFilter,
 }: PushAlertBarProps) {
+  const toast = useToast();
   const [status, setStatus] = useState<
     "checking" | "unsupported" | "ios_install" | "prompt" | "enabled" | "denied"
   >("checking");
   const [busy, setBusy] = useState(false);
-  const [testing, setTesting] = useState(false);
-  const [infoMsg, setInfoMsg] = useState("");
-  const [errorMsg, setErrorMsg] = useState("");
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(
     null
   );
@@ -47,7 +48,6 @@ export function PushAlertBar({
     courseIdsRef.current = selectedCourseIds;
   }, [selectedCourseIds]);
 
-  // Capture Android / Samsung Internet / Chrome PWA Install Prompt
   useEffect(() => {
     const onBeforeInstall = (e: Event) => {
       e.preventDefault();
@@ -96,22 +96,17 @@ export function PushAlertBar({
         }
         const sub = await reg.pushManager.getSubscription();
         if (sub) {
-          // Self-heal: re-sync existing subscription to Firestore in case an earlier request failed
-          const res = await fetch("/api/push/subscribe", {
+          // Silently ensure server always has the latest subscription + course filter
+          await fetch("/api/push/subscribe", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               subscription: sub.toJSON(),
               courseIds: courseIdsRef.current,
             }),
-          }).catch(() => null);
+          }).catch(() => undefined);
 
-          if (res && res.ok) {
-            if (!cancelled) setStatus("enabled");
-          } else {
-            // If server rejected old subscription, prompt cleanly
-            if (!cancelled) setStatus("enabled");
-          }
+          if (!cancelled) setStatus("enabled");
         } else if (!cancelled) {
           setStatus("prompt");
         }
@@ -126,132 +121,82 @@ export function PushAlertBar({
     };
   }, []);
 
-  const sendTestPush = async (subscription: PushSubscription) => {
-    setTesting(true);
-    setErrorMsg("");
-    setInfoMsg("");
-    try {
-      const res = await fetch("/api/push/test", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ subscription: subscription.toJSON() }),
-      });
-      const raw = await res.text();
-      const json = raw ? JSON.parse(raw) : {};
-      if (!res.ok) {
-        throw new Error(json.error || `Push test failed (${res.status}).`);
-      }
-      setInfoMsg("Test notification sent! Check your phone's notification tray.");
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to send test alert.");
-    } finally {
-      setTesting(false);
-    }
-  };
-
-  const handleEnable = async () => {
-    setErrorMsg("");
-    setInfoMsg("");
-    const vapidKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-    if (!vapidKey) {
-      setErrorMsg("VAPID public key is not configured on this deployment.");
-      return;
-    }
-
-    setBusy(true);
-    try {
-      const perm = await Notification.requestPermission();
-      if (perm !== "granted") {
-        setStatus("denied");
+  const handleToggleAlerts = async (turnOn: boolean) => {
+    if (turnOn) {
+      const vapidKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+      if (!vapidKey) {
+        toast.error("Push alerts are not configured on this server yet.");
         return;
       }
 
-      let reg = await navigator.serviceWorker.getRegistration("/");
-      if (!reg) {
-        reg = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
-      }
-      await navigator.serviceWorker.ready;
+      setBusy(true);
+      try {
+        const perm = await Notification.requestPermission();
+        if (perm !== "granted") {
+          setStatus("denied");
+          toast.error("Notifications were blocked. Enable them in browser settings.");
+          return;
+        }
 
-      // Clear any stale subscription before creating a fresh one with current VAPID key
-      const existing = await reg.pushManager.getSubscription();
-      if (existing) {
-        await existing.unsubscribe().catch(() => undefined);
-      }
+        let reg = await navigator.serviceWorker.getRegistration("/");
+        if (!reg) {
+          reg = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+        }
+        await navigator.serviceWorker.ready;
 
-      const subscription = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(vapidKey) as BufferSource,
-      });
+        const existing = await reg.pushManager.getSubscription();
+        if (existing) {
+          await existing.unsubscribe().catch(() => undefined);
+        }
 
-      const res = await fetch("/api/push/subscribe", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          subscription: subscription.toJSON(),
-          courseIds: selectedCourseIds,
-        }),
-      });
-
-      if (!res.ok) {
-        await subscription.unsubscribe().catch(() => undefined);
-        const raw = await res.text();
-        const json = raw ? JSON.parse(raw) : {};
-        throw new Error(json.error || "Could not register push subscription on server.");
-      }
-
-      setStatus("enabled");
-      // Fire an immediate real test push so the user sees it pop up on their device right away
-      await sendTestPush(subscription);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to enable alerts.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleTestClick = async () => {
-    setErrorMsg("");
-    setInfoMsg("");
-    try {
-      const reg = await navigator.serviceWorker.ready;
-      const sub = await reg.pushManager.getSubscription();
-      if (!sub) {
-        setStatus("prompt");
-        return;
-      }
-      // Also make sure server has this subscription
-      await fetch("/api/push/subscribe", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          subscription: sub.toJSON(),
-          courseIds: selectedCourseIds,
-        }),
-      });
-      await sendTestPush(sub);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Could not send test notification.");
-    }
-  };
-
-  const handleDisable = async () => {
-    setBusy(true);
-    setInfoMsg("");
-    setErrorMsg("");
-    try {
-      const reg = await navigator.serviceWorker.ready;
-      const sub = await reg.pushManager.getSubscription();
-      if (sub) {
-        await fetch("/api/push/subscribe", {
-          method: "DELETE",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ endpoint: sub.endpoint }),
+        const subscription = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(vapidKey) as BufferSource,
         });
-        await sub.unsubscribe();
+
+        const res = await fetch("/api/push/subscribe", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            subscription: subscription.toJSON(),
+            courseIds: selectedCourseIds,
+          }),
+        });
+
+        if (!res.ok) {
+          await subscription.unsubscribe().catch(() => undefined);
+          const raw = await res.text();
+          const json = raw ? JSON.parse(raw) : {};
+          throw new Error(json.error || "Could not enable alerts on this device.");
+        }
+
+        setStatus("enabled");
+        toast.success("Instant alerts enabled on this device!");
+      } catch (err) {
+        toast.error(getFriendlyErrorMessage(err, "Failed to enable push alerts."));
+      } finally {
+        setBusy(false);
       }
-      setStatus("prompt");
-    } finally {
-      setBusy(false);
+    } else {
+      setBusy(true);
+      try {
+        const reg = await navigator.serviceWorker.ready;
+        const sub = await reg.pushManager.getSubscription();
+        if (sub) {
+          await fetch("/api/push/subscribe", {
+            method: "DELETE",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ endpoint: sub.endpoint }),
+          });
+          await sub.unsubscribe();
+        }
+        setStatus("prompt");
+        toast.info("Instant alerts paused on this device.");
+      } catch (err) {
+        toast.error(getFriendlyErrorMessage(err, "Failed to pause push alerts."));
+      } finally {
+        setBusy(false);
+      }
     }
   };
 
@@ -261,6 +206,7 @@ export function PushAlertBar({
     const choice = await installPrompt.userChoice;
     if (choice.outcome === "accepted") {
       setInstallPrompt(null);
+      toast.success("CS 100L Hub installed to your home screen!");
     }
   };
 
@@ -281,52 +227,37 @@ export function PushAlertBar({
           Courses: <span className="text-slate-950">{filterLabel}</span>
         </button>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
           {installPrompt ? (
             <button
               type="button"
               onClick={handleInstallApp}
-              className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50"
+              className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-50"
             >
               <Download className="h-3.5 w-3.5" />
               Install App
             </button>
           ) : null}
 
-          {status === "prompt" ? (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={handleEnable}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-slate-800 disabled:opacity-50"
-            >
-              <Bell className="h-3.5 w-3.5 text-amber-400" />
-              {busy ? "Enabling..." : "Enable Alerts"}
-            </button>
+          {status === "checking" ? (
+            <span className="h-6 w-24 animate-pulse rounded-full bg-slate-100" />
           ) : null}
 
-          {status === "enabled" ? (
-            <>
-              <button
-                type="button"
-                disabled={testing}
-                onClick={handleTestClick}
-                className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
-                title="Send a test notification to this device"
-              >
-                <Send className="h-3 w-3" />
-                {testing ? "Sending..." : "Test"}
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={handleDisable}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
-              >
-                <Bell className="h-3.5 w-3.5" />
-                Alerts On
-              </button>
-            </>
+          {status === "prompt" || status === "enabled" ? (
+            <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 py-1.5">
+              <Bell
+                className={`h-3.5 w-3.5 ${
+                  status === "enabled" ? "text-emerald-600" : "text-slate-400"
+                }`}
+              />
+              <span className="text-xs font-bold text-slate-700">Alerts</span>
+              <Toggle
+                size="sm"
+                checked={status === "enabled"}
+                loading={busy}
+                onChange={handleToggleAlerts}
+              />
+            </div>
           ) : null}
 
           {status === "denied" ? (
@@ -339,7 +270,7 @@ export function PushAlertBar({
           {status === "unsupported" ? (
             <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500">
               <BellOff className="h-3.5 w-3.5" />
-              Use HTTPS &amp; normal tab for alerts
+              Use HTTPS normal tab for alerts
             </span>
           ) : null}
         </div>
@@ -353,18 +284,6 @@ export function PushAlertBar({
             the installed app to turn on lock-screen alerts.
           </span>
         </div>
-      ) : null}
-
-      {infoMsg ? (
-        <p className="mt-2 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800">
-          {infoMsg}
-        </p>
-      ) : null}
-
-      {errorMsg ? (
-        <p className="mt-2 rounded-lg bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700">
-          {errorMsg}
-        </p>
       ) : null}
     </div>
   );

@@ -1,7 +1,10 @@
 "use client";
 
-import { CheckSquare, ExternalLink, Plus, Trash2 } from "lucide-react";
+import { CheckSquare, ExternalLink, Loader2, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { useToast } from "@/components/ToastProvider";
+import { Toggle } from "@/components/ui/Toggle";
+import { getFriendlyErrorMessage } from "@/lib/errors";
 import { formatHumanDate, formatTime12h, getLagosTodayISO } from "@/lib/time";
 import type { Course, CourseTask, TaskKind } from "@/lib/types";
 
@@ -22,6 +25,7 @@ export function TaskManager({
   tasks,
   onPublished,
 }: TaskManagerProps) {
+  const toast = useToast();
   const [courseId, setCourseId] = useState(courses[0]?.id || "");
   const [kind, setKind] = useState<TaskKind>("assignment");
   const [title, setTitle] = useState("");
@@ -33,6 +37,8 @@ export function TaskManager({
   const [pinned, setPinned] = useState(false);
   const [sendPush, setSendPush] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState("");
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -81,23 +87,41 @@ export function TaskManager({
         pushWarning: json.pushWarning,
         whatsappText: json.whatsappText ?? "",
       });
+      toast.success("Task published to students!");
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to publish task.");
+      const msg = getFriendlyErrorMessage(err, "Failed to publish task.");
+      setErrorMsg(msg);
+      toast.error(msg);
     } finally {
       setBusy(false);
     }
   };
 
   const handleDelete = async (id: string) => {
-    const token = await getIdToken();
-    await fetch("/api/tasks", {
-      method: "DELETE",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ id }),
-    });
+    if (confirmDeleteId !== id) {
+      setConfirmDeleteId(id);
+      setTimeout(() => setConfirmDeleteId((c) => (c === id ? null : c)), 3500);
+      return;
+    }
+    setDeletingId(id);
+    try {
+      const token = await getIdToken();
+      const res = await fetch("/api/tasks", {
+        method: "DELETE",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ id }),
+      });
+      if (!res.ok) throw new Error("Could not delete task.");
+      setConfirmDeleteId(null);
+      toast.success("Task deleted.");
+    } catch (err) {
+      toast.error(getFriendlyErrorMessage(err, "Failed to delete task."));
+    } finally {
+      setDeletingId(null);
+    }
   };
 
   return (
@@ -196,24 +220,10 @@ export function TaskManager({
           />
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-          <div className="flex items-center gap-4 text-xs font-semibold text-slate-700">
-            <label className="flex items-center gap-1.5">
-              <input
-                type="checkbox"
-                checked={sendPush}
-                onChange={(e) => setSendPush(e.target.checked)}
-              />
-              Send Push Alert
-            </label>
-            <label className="flex items-center gap-1.5">
-              <input
-                type="checkbox"
-                checked={pinned}
-                onChange={(e) => setPinned(e.target.checked)}
-              />
-              Pin Task
-            </label>
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <div className="flex flex-wrap items-center gap-4">
+            <Toggle size="sm" checked={sendPush} onChange={setSendPush} label="Send Push" />
+            <Toggle size="sm" checked={pinned} onChange={setPinned} label="Pin Task" />
           </div>
 
           <button
@@ -221,7 +231,11 @@ export function TaskManager({
             disabled={busy || courses.length === 0}
             className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50"
           >
-            <Plus className="h-3.5 w-3.5" />
+            {busy ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Plus className="h-3.5 w-3.5" />
+            )}
             {busy ? "Publishing..." : "Post Task"}
           </button>
         </div>
@@ -272,11 +286,21 @@ export function TaskManager({
 
               <button
                 type="button"
+                disabled={deletingId === t.id}
                 onClick={() => handleDelete(t.id)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-bold transition ${
+                  confirmDeleteId === t.id
+                    ? "bg-rose-600 text-white"
+                    : "text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                }`}
                 aria-label="Delete task"
               >
-                <Trash2 className="h-4 w-4" />
+                {deletingId === t.id ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Trash2 className="h-4 w-4" />
+                )}
+                {confirmDeleteId === t.id ? "Confirm?" : null}
               </button>
             </div>
           ))

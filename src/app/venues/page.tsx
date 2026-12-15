@@ -4,6 +4,7 @@ import { Building2, ExternalLink, MapPin, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { FirebaseSetupBanner } from "@/components/FirebaseSetupBanner";
+import { SkeletonList } from "@/components/ui/SkeletonList";
 import { useTimetableData } from "@/hooks/useTimetableData";
 import { useUnreadAlerts } from "@/hooks/useUnreadAlerts";
 
@@ -55,7 +56,9 @@ export default function VenuesPage() {
           />
         </div>
 
-        {filtered.length === 0 ? (
+        {data.loading ? (
+          <SkeletonList count={3} />
+        ) : filtered.length === 0 ? (
           <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-600">
             No venues match your search.
           </div>

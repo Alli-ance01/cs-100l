@@ -12,6 +12,9 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { FirebaseSetupBanner } from "@/components/FirebaseSetupBanner";
+import { useToast } from "@/components/ToastProvider";
+import { SkeletonList } from "@/components/ui/SkeletonList";
+import { Toggle } from "@/components/ui/Toggle";
 import { useCourseFilter } from "@/hooks/useCourseFilter";
 import { useTimetableData } from "@/hooks/useTimetableData";
 import { useUnreadAlerts } from "@/hooks/useUnreadAlerts";
@@ -34,6 +37,7 @@ const KIND_META: Record<TaskKind, { label: string; pill: string }> = {
 
 export default function TasksPage() {
   const data = useTimetableData();
+  const toast = useToast();
   const { selectedCourseIds } = useCourseFilter();
   const { unreadCount } = useUnreadAlerts(data.alerts);
 
@@ -60,7 +64,8 @@ export default function TasksPage() {
     };
   }, []);
 
-  const toggleDone = (id: string) => {
+  const toggleDone = (id: string, title: string) => {
+    const wasDone = doneIds.includes(id);
     setDoneIds((prev) => {
       const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
       try {
@@ -70,6 +75,11 @@ export default function TasksPage() {
       }
       return next;
     });
+    if (wasDone) {
+      toast.info(`Marked "${title}" as active.`);
+    } else {
+      toast.success(`Completed "${title}"!`);
+    }
   };
 
   const doneSet = useMemo(() => new Set(doneIds), [doneIds]);
@@ -143,13 +153,12 @@ export default function TasksPage() {
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowCompleted((s) => !s)}
-            className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100"
-          >
-            {showCompleted ? "Hide Done" : `Show Done (${doneIds.length})`}
-          </button>
+          <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5">
+            <span className="text-xs font-bold text-slate-700">
+              Show Done ({doneIds.length})
+            </span>
+            <Toggle size="sm" checked={showCompleted} onChange={setShowCompleted} />
+          </div>
         </div>
 
         {/* Kind Filters */}
@@ -178,7 +187,9 @@ export default function TasksPage() {
           ))}
         </div>
 
-        {activeList.length === 0 ? (
+        {data.loading ? (
+          <SkeletonList count={3} />
+        ) : activeList.length === 0 ? (
           <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
             <CheckSquare className="mx-auto h-8 w-8 text-slate-300" />
             <p className="mt-2 text-sm font-bold text-slate-700">
@@ -214,7 +225,7 @@ export default function TasksPage() {
                   <div className="flex items-start gap-3">
                     <button
                       type="button"
-                      onClick={() => toggleDone(task.id)}
+                      onClick={() => toggleDone(task.id, task.title)}
                       className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border-2 transition ${
                         isDone
                           ? "border-emerald-600 bg-emerald-600 text-white"

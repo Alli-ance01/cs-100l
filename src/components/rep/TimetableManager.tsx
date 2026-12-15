@@ -1,8 +1,11 @@
 "use client";
 
 import { deleteDoc, doc, setDoc } from "firebase/firestore";
-import { Plus, Trash2 } from "lucide-react";
+import { Loader2, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { useToast } from "@/components/ToastProvider";
+import { Toggle } from "@/components/ui/Toggle";
+import { getFriendlyErrorMessage } from "@/lib/errors";
 import { getFirebaseClient } from "@/lib/firebase-client";
 import { getPlatformLabel, PLATFORM_LABELS } from "@/lib/platforms";
 import { DAY_NAMES, formatTime12h } from "@/lib/time";
@@ -22,10 +25,14 @@ interface TimetableManagerProps {
 }
 
 export function TimetableManager({ courses, venues, slots }: TimetableManagerProps) {
+  const toast = useToast();
   const [code, setCode] = useState("");
   const [title, setTitle] = useState("");
   const [lecturer, setLecturer] = useState("");
   const [isElective, setIsElective] = useState(false);
+  const [savingCourse, setSavingCourse] = useState(false);
+  const [savingSlot, setSavingSlot] = useState(false);
+  const [confirmDeleteKey, setConfirmDeleteKey] = useState<string | null>(null);
 
   const [slotDay, setSlotDay] = useState(1);
   const [slotCourseId, setSlotCourseId] = useState(courses[0]?.id || "");
@@ -42,18 +49,28 @@ export function TimetableManager({ courses, venues, slots }: TimetableManagerPro
     e.preventDefault();
     const client = getFirebaseClient();
     if (!client || !code.trim() || !title.trim()) return;
-    const id = code.trim().toLowerCase().replace(/\s+/g, "-");
-    await setDoc(doc(client.db, "courses", id), {
-      code: code.trim().toUpperCase(),
-      title: title.trim(),
-      units: 3,
-      isElective,
-      lecturer: lecturer.trim() || "TBA",
-      active: true,
-    });
-    setCode("");
-    setTitle("");
-    setLecturer("");
+    setSavingCourse(true);
+    try {
+      const normalizedCode = code.trim().toUpperCase();
+      const id = code.trim().toLowerCase().replace(/\s+/g, "-");
+      await setDoc(doc(client.db, "courses", id), {
+        code: normalizedCode,
+        title: title.trim(),
+        units: 3,
+        isElective,
+        lecturer: lecturer.trim() || "TBA",
+        active: true,
+      });
+      setCode("");
+      setTitle("");
+      setLecturer("");
+      setIsElective(false);
+      toast.success(`Saved course ${normalizedCode}!`);
+    } catch (err) {
+      toast.error(getFriendlyErrorMessage(err, "Could not save course."));
+    } finally {
+      setSavingCourse(false);
+    }
   };
 
   const handleAddSlot = async (e: React.FormEvent) => {
@@ -63,39 +80,71 @@ export function TimetableManager({ courses, venues, slots }: TimetableManagerPro
     const effectiveVenue = slotVenueId || venues[0]?.id || "";
     if (!client || !effectiveCourse) return;
 
-    const id = `d${slotDay}-${effectiveCourse}-${slotStart.replace(":", "")}`;
-    await setDoc(doc(client.db, "scheduleSlots", id), {
-      dayOfWeek: slotDay,
-      startTime: slotStart,
-      endTime: slotEnd,
-      courseId: effectiveCourse,
-      type: slotType,
-      defaultVenueId: slotMode === "physical" ? effectiveVenue : "",
-      deliveryMode: slotMode,
-      ...(slotMode === "virtual" ? { platform: slotPlatform } : {}),
-      ...(slotMode === "virtual" && slotMeetingUrl.trim()
-        ? { meetingUrl: slotMeetingUrl.trim() }
-        : {}),
-      ...(slotMode === "virtual" && slotMeetingCode.trim()
-        ? { meetingCode: slotMeetingCode.trim() }
-        : {}),
-      lecturer: courses.find((c) => c.id === effectiveCourse)?.lecturer || "",
-      active: true,
-    });
-    setSlotMeetingUrl("");
-    setSlotMeetingCode("");
+    setSavingSlot(true);
+    try {
+      const id = `d${slotDay}-${effectiveCourse}-${slotStart.replace(":", "")}`;
+      await setDoc(doc(client.db, "scheduleSlots", id), {
+        dayOfWeek: slotDay,
+        startTime: slotStart,
+        endTime: slotEnd,
+        courseId: effectiveCourse,
+        type: slotType,
+        defaultVenueId: slotMode === "physical" ? effectiveVenue : "",
+        deliveryMode: slotMode,
+        ...(slotMode === "virtual" ? { platform: slotPlatform } : {}),
+        ...(slotMode === "virtual" && slotMeetingUrl.trim()
+          ? { meetingUrl: slotMeetingUrl.trim() }
+          : {}),
+        ...(slotMode === "virtual" && slotMeetingCode.trim()
+          ? { meetingCode: slotMeetingCode.trim() }
+          : {}),
+        lecturer: courses.find((c) => c.id === effectiveCourse)?.lecturer || "",
+        active: true,
+      });
+      setSlotMeetingUrl("");
+      setSlotMeetingCode("");
+      toast.success("Lecture slot added to weekly timetable!");
+    } catch (err) {
+      toast.error(getFriendlyErrorMessage(err, "Could not add lecture slot."));
+    } finally {
+      setSavingSlot(false);
+    }
   };
 
   const handleDeleteSlot = async (slotId: string) => {
+    const key = `slot_${slotId}`;
+    if (confirmDeleteKey !== key) {
+      setConfirmDeleteKey(key);
+      setTimeout(() => setConfirmDeleteKey((c) => (c === key ? null : c)), 3500);
+      return;
+    }
     const client = getFirebaseClient();
     if (!client) return;
-    await deleteDoc(doc(client.db, "scheduleSlots", slotId));
+    try {
+      await deleteDoc(doc(client.db, "scheduleSlots", slotId));
+      setConfirmDeleteKey(null);
+      toast.success("Slot removed.");
+    } catch (err) {
+      toast.error(getFriendlyErrorMessage(err, "Could not delete slot."));
+    }
   };
 
   const handleDeleteCourse = async (courseId: string) => {
+    const key = `course_${courseId}`;
+    if (confirmDeleteKey !== key) {
+      setConfirmDeleteKey(key);
+      setTimeout(() => setConfirmDeleteKey((c) => (c === key ? null : c)), 3500);
+      return;
+    }
     const client = getFirebaseClient();
     if (!client) return;
-    await deleteDoc(doc(client.db, "courses", courseId));
+    try {
+      await deleteDoc(doc(client.db, "courses", courseId));
+      setConfirmDeleteKey(null);
+      toast.success("Course removed.");
+    } catch (err) {
+      toast.error(getFriendlyErrorMessage(err, "Could not delete course."));
+    }
   };
 
   const loadCourseForEdit = (c: Course) => {
@@ -134,7 +183,7 @@ export function TimetableManager({ courses, venues, slots }: TimetableManagerPro
             required
           />
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <input
             type="text"
             value={lecturer}
@@ -142,19 +191,23 @@ export function TimetableManager({ courses, venues, slots }: TimetableManagerPro
             placeholder="Lecturer name (optional)"
             className="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm"
           />
-          <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-            <input
-              type="checkbox"
-              checked={isElective}
-              onChange={(e) => setIsElective(e.target.checked)}
-            />
-            Elective
-          </label>
+          <Toggle
+            size="sm"
+            checked={isElective}
+            onChange={setIsElective}
+            label="Elective"
+          />
           <button
             type="submit"
-            className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white"
+            disabled={savingCourse}
+            className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white disabled:opacity-50"
           >
-            <Plus className="h-3.5 w-3.5" /> Save Course
+            {savingCourse ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Plus className="h-3.5 w-3.5" />
+            )}
+            {savingCourse ? "Saving..." : "Save Course"}
           </button>
         </div>
       </form>
@@ -285,9 +338,15 @@ export function TimetableManager({ courses, venues, slots }: TimetableManagerPro
 
         <button
           type="submit"
-          className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white"
+          disabled={savingSlot || courses.length === 0}
+          className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
         >
-          <Plus className="h-3.5 w-3.5" /> Add Slot
+          {savingSlot ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <Plus className="h-3.5 w-3.5" />
+          )}
+          {savingSlot ? "Adding..." : "Add Slot"}
         </button>
       </form>
 
@@ -320,10 +379,15 @@ export function TimetableManager({ courses, venues, slots }: TimetableManagerPro
               <button
                 type="button"
                 onClick={() => handleDeleteCourse(c.id)}
-                className="ml-2 rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                className={`ml-2 inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-bold ${
+                  confirmDeleteKey === `course_${c.id}`
+                    ? "bg-rose-600 text-white"
+                    : "text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                }`}
                 aria-label={`Delete ${c.code}`}
               >
                 <Trash2 className="h-3.5 w-3.5" />
+                {confirmDeleteKey === `course_${c.id}` ? "Confirm?" : null}
               </button>
             </div>
           ))}
@@ -364,10 +428,15 @@ export function TimetableManager({ courses, venues, slots }: TimetableManagerPro
               <button
                 type="button"
                 onClick={() => handleDeleteSlot(slot.id)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                className={`inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-bold ${
+                  confirmDeleteKey === `slot_${slot.id}`
+                    ? "bg-rose-600 text-white"
+                    : "text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                }`}
                 aria-label="Delete slot"
               >
                 <Trash2 className="h-4 w-4" />
+                {confirmDeleteKey === `slot_${slot.id}` ? "Confirm?" : null}
               </button>
             </div>
           ))}

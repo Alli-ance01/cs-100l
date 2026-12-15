@@ -5,7 +5,7 @@ import {
   AlertCircle,
   CheckCircle2,
   Clock,
-  Database,
+  Loader2,
   MapPin,
   Plus,
   RotateCcw,
@@ -14,6 +14,9 @@ import {
   XCircle,
 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { useToast } from "@/components/ToastProvider";
+import { Toggle } from "@/components/ui/Toggle";
+import { getFriendlyErrorMessage } from "@/lib/errors";
 import { getFirebaseClient } from "@/lib/firebase-client";
 import { getPlatformLabel, PLATFORM_LABELS } from "@/lib/platforms";
 import {
@@ -59,8 +62,10 @@ export function QuickUpdatePanel({
   impromptu,
   onPublished,
 }: QuickUpdatePanelProps) {
+  const toast = useToast();
   const [selectedDate, setSelectedDate] = useState(() => getLagosTodayISO());
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState("");
   const [sendPush, setSendPush] = useState(true);
 
@@ -130,39 +135,31 @@ export function QuickUpdatePanel({
         pushWarning: json.pushWarning,
         whatsappText: json.whatsappText ?? "",
       });
+      toast.success("Update published live!");
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to publish update.");
+      const msg = getFriendlyErrorMessage(err, "Failed to publish update.");
+      setErrorMsg(msg);
+      toast.error(msg);
     } finally {
       setBusyKey(null);
     }
   };
 
   const handleDeleteImpromptu = async (impromptuId: string) => {
+    if (confirmRemoveId !== impromptuId) {
+      setConfirmRemoveId(impromptuId);
+      setTimeout(() => setConfirmRemoveId((curr) => (curr === impromptuId ? null : curr)), 3500);
+      return;
+    }
     const client = getFirebaseClient();
     if (!client) return;
-    await deleteDoc(doc(client.db, "impromptuSessions", impromptuId));
-  };
-
-  const handleSeedSampleData = async () => {
-    setErrorMsg("");
-    setBusyKey("seed");
+    setBusyKey(`del_${impromptuId}`);
     try {
-      const token = await getIdToken();
-      const res = await fetch("/api/seed", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ force: false }),
-      });
-      const raw = await res.text();
-      const json = raw ? JSON.parse(raw) : {};
-      if (!res.ok) {
-        throw new Error(json.error || json.message || "Seed failed.");
-      }
+      await deleteDoc(doc(client.db, "impromptuSessions", impromptuId));
+      setConfirmRemoveId(null);
+      toast.success("Impromptu session removed.");
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to seed data.");
+      toast.error(getFriendlyErrorMessage(err, "Could not remove session."));
     } finally {
       setBusyKey(null);
     }
@@ -194,23 +191,9 @@ export function QuickUpdatePanel({
   return (
     <div className="space-y-4">
       {courses.length === 0 ? (
-        <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-white p-5 text-center">
-          <Database className="mx-auto h-7 w-7 text-slate-400" />
-          <h3 className="mt-2 text-sm font-extrabold text-slate-900">
-            Start with Sample UI CS 100L Data
-          </h3>
-          <p className="mt-1 text-xs text-slate-500">
-            Loads 9 UI 100L courses, 7 campus venues, and sample Mon–Fri slots so you can
-            post virtual links or customize from there.
-          </p>
-          <button
-            type="button"
-            disabled={busyKey === "seed"}
-            onClick={handleSeedSampleData}
-            className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50"
-          >
-            {busyKey === "seed" ? "Loading..." : "Load Sample UI 100L Data"}
-          </button>
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-950">
+          <strong>Getting started:</strong> Open the <strong>Setup</strong> tab above to
+          add your 100L CS courses and base schedule slots first.
         </div>
       ) : null}
 
@@ -227,16 +210,13 @@ export function QuickUpdatePanel({
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-            <input
-              type="checkbox"
-              checked={sendPush}
-              onChange={(e) => setSendPush(e.target.checked)}
-              className="rounded border-slate-300"
-            />
-            Send Push
-          </label>
+        <div className="flex flex-wrap items-center gap-3">
+          <Toggle
+            size="sm"
+            checked={sendPush}
+            onChange={setSendPush}
+            label="Send Push"
+          />
 
           <button
             type="button"
@@ -310,11 +290,20 @@ export function QuickUpdatePanel({
                 {s.source === "impromptu" && s.impromptuId ? (
                   <button
                     type="button"
+                    disabled={busyKey === `del_${s.impromptuId}`}
                     onClick={() => handleDeleteImpromptu(s.impromptuId!)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-50"
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition ${
+                      confirmRemoveId === s.impromptuId
+                        ? "border-rose-600 bg-rose-600 text-white"
+                        : "border-rose-200 text-rose-700 hover:bg-rose-50"
+                    }`}
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    Remove
+                    {busyKey === `del_${s.impromptuId}` ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Trash2 className="h-3.5 w-3.5" />
+                    )}
+                    {confirmRemoveId === s.impromptuId ? "Confirm?" : "Remove"}
                   </button>
                 ) : null}
               </div>

@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Copy,
   KeyRound,
+  Loader2,
   Lock,
   MessageSquareHeart,
   RefreshCw,
@@ -15,8 +16,12 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { FirebaseSetupBanner } from "@/components/FirebaseSetupBanner";
+import { useToast } from "@/components/ToastProvider";
+import { SkeletonList } from "@/components/ui/SkeletonList";
+import { Toggle } from "@/components/ui/Toggle";
 import { useTimetableData } from "@/hooks/useTimetableData";
 import { useUnreadAlerts } from "@/hooks/useUnreadAlerts";
+import { getFriendlyErrorMessage } from "@/lib/errors";
 import { formatRelativeTime, getTaskDueState } from "@/lib/time";
 import type { OpenDeskCategory, OpenDeskStatus } from "@/lib/types";
 
@@ -54,6 +59,7 @@ interface PrivateSubmissionView {
 
 export default function OpenDeskPage() {
   const data = useTimetableData();
+  const toast = useToast();
   const { unreadCount } = useUnreadAlerts(data.alerts);
 
   const [tab, setTab] = useState<"board" | "submit" | "mine">("board");
@@ -187,8 +193,11 @@ export default function OpenDeskPage() {
       setSubject("");
       setMessage("");
       setSenderName("");
+      toast.success("Submitted privately to your Course Reps!");
     } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : "Failed to submit feedback.");
+      const msg = getFriendlyErrorMessage(err, "Failed to submit feedback.");
+      setSubmitError(msg);
+      toast.error(msg);
     } finally {
       setSubmitting(false);
     }
@@ -202,6 +211,7 @@ export default function OpenDeskPage() {
     setManualCode("");
     const merged = savedCodes.includes(code) ? savedCodes : [code, ...savedCodes];
     await fetchMySubmissions(merged);
+    toast.info(`Checking status for ${code}...`);
   };
 
   const handleUpvote = async (id: string) => {
@@ -213,6 +223,7 @@ export default function OpenDeskPage() {
     } catch {
       // Ignore storage error
     }
+    toast.success("Upvoted!");
     await fetch("/api/opendesk/upvote", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -320,7 +331,9 @@ export default function OpenDeskPage() {
               ))}
             </div>
 
-            {filteredBoard.length === 0 ? (
+            {data.loading ? (
+              <SkeletonList count={3} />
+            ) : filteredBoard.length === 0 ? (
               <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
                 <MessageSquareHeart className="mx-auto h-8 w-8 text-slate-300" />
                 <p className="mt-2 text-sm font-bold text-slate-800">
@@ -448,6 +461,7 @@ export default function OpenDeskPage() {
                     onClick={async () => {
                       await navigator.clipboard.writeText(justSubmittedCode).catch(() => undefined);
                       setCopiedCode(true);
+                      toast.success("Tracking code copied!");
                       setTimeout(() => setCopiedCode(false), 1800);
                     }}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-2 text-xs font-bold text-white"
@@ -554,19 +568,14 @@ export default function OpenDeskPage() {
                   />
                 </div>
 
-                <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
-                  <label className="flex cursor-pointer items-center justify-between gap-2 text-xs font-bold text-slate-800">
-                    <span className="inline-flex items-center gap-1.5">
+                <div className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800">
                       <Shield className="h-4 w-4 text-emerald-600" />
                       Send 100% Anonymously
                     </span>
-                    <input
-                      type="checkbox"
-                      checked={isAnonymous}
-                      onChange={(e) => setIsAnonymous(e.target.checked)}
-                      className="h-4 w-4 rounded border-slate-300"
-                    />
-                  </label>
+                    <Toggle checked={isAnonymous} onChange={setIsAnonymous} size="sm" />
+                  </div>
 
                   {!isAnonymous ? (
                     <input
@@ -590,8 +599,17 @@ export default function OpenDeskPage() {
                   disabled={submitting}
                   className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 py-3 text-sm font-extrabold text-white transition hover:bg-slate-800 disabled:opacity-50"
                 >
-                  <Send className="h-4 w-4 text-amber-400" />
-                  {submitting ? "Sending Privately..." : "Submit to OpenDesk"}
+                  {submitting ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin text-amber-400" />
+                      Sending Privately...
+                    </>
+                  ) : (
+                    <>
+                      <Send className="h-4 w-4 text-amber-400" />
+                      Submit to OpenDesk
+                    </>
+                  )}
                 </button>
               </form>
             )}
@@ -640,9 +658,7 @@ export default function OpenDeskPage() {
             ) : null}
 
             {loadingMine ? (
-              <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-xs font-semibold text-slate-500">
-                Checking for rep replies...
-              </div>
+              <SkeletonList count={2} />
             ) : myItems.length === 0 ? (
               <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
                 <KeyRound className="mx-auto h-8 w-8 text-slate-300" />

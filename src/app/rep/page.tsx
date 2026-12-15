@@ -6,7 +6,7 @@ import {
   signOut,
   type User,
 } from "firebase/auth";
-import { BellRing, Lock, LogOut, ShieldCheck } from "lucide-react";
+import { BellRing, Loader2, Lock, LogOut, ShieldCheck } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { FirebaseSetupBanner } from "@/components/FirebaseSetupBanner";
@@ -18,8 +18,11 @@ import { TeamManager } from "@/components/rep/TeamManager";
 import { TimetableManager } from "@/components/rep/TimetableManager";
 import { VenueManager } from "@/components/rep/VenueManager";
 import { WhatsAppShareModal } from "@/components/rep/WhatsAppShareModal";
+import { useToast } from "@/components/ToastProvider";
+import { SkeletonList } from "@/components/ui/SkeletonList";
 import { useTimetableData } from "@/hooks/useTimetableData";
 import { useUnreadAlerts } from "@/hooks/useUnreadAlerts";
+import { getFriendlyErrorMessage } from "@/lib/errors";
 import { getFirebaseClient } from "@/lib/firebase-client";
 import type { RepProfile } from "@/lib/types";
 
@@ -28,6 +31,7 @@ type SetupSubTab = "timetable" | "venues" | "team";
 
 export default function RepConsolePage() {
   const data = useTimetableData();
+  const toast = useToast();
   const { unreadCount } = useUnreadAlerts(data.alerts);
 
   const [authUser, setAuthUser] = useState<User | null>(null);
@@ -73,7 +77,7 @@ export default function RepConsolePage() {
       }
     } catch (err) {
       setCurrentRep(null);
-      setAuthError(err instanceof Error ? err.message : "Failed to verify Rep account.");
+      setAuthError(getFriendlyErrorMessage(err, "Failed to verify Rep account."));
     }
   }, []);
 
@@ -105,8 +109,11 @@ export default function RepConsolePage() {
     setSigningIn(true);
     try {
       await signInWithEmailAndPassword(client.auth, email.trim(), password);
+      toast.success("Signed in to Course Rep Console.");
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : "Sign-in failed.");
+      const msg = getFriendlyErrorMessage(err, "Sign-in failed.");
+      setAuthError(msg);
+      toast.error(msg);
     } finally {
       setSigningIn(false);
     }
@@ -116,6 +123,7 @@ export default function RepConsolePage() {
     const client = getFirebaseClient();
     if (!client) return;
     await signOut(client.auth);
+    toast.info("Signed out.");
   };
 
   const getIdToken = useCallback(async () => {
@@ -148,9 +156,7 @@ export default function RepConsolePage() {
   return (
     <AppShell isOnline={data.isOnline} unreadAlertCount={unreadCount}>
       {authLoading ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm font-semibold text-slate-500">
-          Checking Course Rep session...
-        </div>
+        <SkeletonList count={2} />
       ) : !authUser || !currentRep ? (
         <div className="mx-auto max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
           <div className="flex items-center gap-2.5">
@@ -202,9 +208,16 @@ export default function RepConsolePage() {
             <button
               type="submit"
               disabled={signingIn}
-              className="w-full rounded-xl bg-slate-900 py-3 text-sm font-bold text-white hover:bg-slate-800 disabled:opacity-50"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 py-3 text-sm font-bold text-white hover:bg-slate-800 disabled:opacity-50"
             >
-              {signingIn ? "Signing in..." : "Sign In"}
+              {signingIn ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin text-amber-400" />
+                  Signing in...
+                </>
+              ) : (
+                "Sign In"
+              )}
             </button>
           </form>
 

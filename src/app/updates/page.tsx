@@ -4,6 +4,7 @@ import { Bell, ExternalLink, Pin, Share2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { FirebaseSetupBanner } from "@/components/FirebaseSetupBanner";
+import { SkeletonList } from "@/components/ui/SkeletonList";
 import { useTimetableData } from "@/hooks/useTimetableData";
 import { useUnreadAlerts } from "@/hooks/useUnreadAlerts";
 import { formatRelativeTime, getTaskDueState } from "@/lib/time";
@@ -207,7 +208,9 @@ export default function UpdatesPage() {
           </section>
         ) : null}
 
-        {filtered.length === 0 && (filter !== "all" || pinnedAlerts.length === 0) ? (
+        {data.loading ? (
+          <SkeletonList count={3} />
+        ) : filtered.length === 0 && (filter !== "all" || pinnedAlerts.length === 0) ? (
           <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
             <Bell className="mx-auto h-8 w-8 text-slate-300" />
             <p className="mt-2 text-sm font-semibold text-slate-700">

@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
+  Loader2,
   Lock,
   MessageSquareHeart,
   RefreshCw,
@@ -11,6 +12,10 @@ import {
   Trash2,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { useToast } from "@/components/ToastProvider";
+import { SkeletonList } from "@/components/ui/SkeletonList";
+import { Toggle } from "@/components/ui/Toggle";
+import { getFriendlyErrorMessage } from "@/lib/errors";
 import { formatRelativeTime } from "@/lib/time";
 import type { OpenDeskStatus, OpenDeskSubmission } from "@/lib/types";
 
@@ -29,6 +34,7 @@ export function OpenDeskInbox({
   onPublished,
   onCountChange,
 }: OpenDeskInboxProps) {
+  const toast = useToast();
   const [items, setItems] = useState<OpenDeskSubmission[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
@@ -38,6 +44,8 @@ export function OpenDeskInbox({
   const [publishDraft, setPublishDraft] = useState(false);
   const [broadcastDraft, setBroadcastDraft] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const loadInbox = useCallback(async () => {
     setErrorMsg("");
@@ -129,6 +137,11 @@ export function OpenDeskInbox({
 
       setActiveId(null);
       await loadInbox();
+      toast.success(
+        publishDraft
+          ? "Reply saved and published anonymously to OpenDesk Board!"
+          : "Private reply saved!"
+      );
 
       if (json.whatsappText && onPublished) {
         onPublished({
@@ -138,23 +151,40 @@ export function OpenDeskInbox({
         });
       }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to save response.");
+      const msg = getFriendlyErrorMessage(err, "Failed to save response.");
+      setErrorMsg(msg);
+      toast.error(msg);
     } finally {
       setSaving(false);
     }
   };
 
   const handleDelete = async (id: string) => {
-    const token = await getIdToken();
-    await fetch("/api/opendesk", {
-      method: "DELETE",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ id }),
-    });
-    await loadInbox();
+    if (confirmDeleteId !== id) {
+      setConfirmDeleteId(id);
+      setTimeout(() => setConfirmDeleteId((c) => (c === id ? null : c)), 3500);
+      return;
+    }
+    setDeletingId(id);
+    try {
+      const token = await getIdToken();
+      const res = await fetch("/api/opendesk", {
+        method: "DELETE",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ id }),
+      });
+      if (!res.ok) throw new Error("Failed to delete submission.");
+      setConfirmDeleteId(null);
+      toast.success("Submission deleted.");
+      await loadInbox();
+    } catch (err) {
+      toast.error(getFriendlyErrorMessage(err, "Could not delete submission."));
+    } finally {
+      setDeletingId(null);
+    }
   };
 
   return (
@@ -188,9 +218,7 @@ export function OpenDeskInbox({
       ) : null}
 
       {loading ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-xs font-semibold text-slate-500">
-          Loading OpenDesk inbox...
-        </div>
+        <SkeletonList count={3} />
       ) : items.length === 0 ? (
         <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600">
           No OpenDesk submissions yet.
@@ -294,24 +322,20 @@ export function OpenDeskInbox({
                         </select>
                       </div>
 
-                      <div className="flex flex-col justify-center gap-1.5 pt-2 text-xs font-semibold text-slate-800">
-                        <label className="flex items-center gap-2">
-                          <input
-                            type="checkbox"
-                            checked={publishDraft}
-                            onChange={(e) => setPublishDraft(e.target.checked)}
-                          />
-                          Publish Anonymously to Board
-                        </label>
+                      <div className="flex flex-col justify-center gap-2 pt-2">
+                        <Toggle
+                          size="sm"
+                          checked={publishDraft}
+                          onChange={setPublishDraft}
+                          label="Publish Anonymously to Board"
+                        />
                         {publishDraft ? (
-                          <label className="flex items-center gap-2 text-emerald-800">
-                            <input
-                              type="checkbox"
-                              checked={broadcastDraft}
-                              onChange={(e) => setBroadcastDraft(e.target.checked)}
-                            />
-                            Also Send Push + WhatsApp Alert
-                          </label>
+                          <Toggle
+                            size="sm"
+                            checked={broadcastDraft}
+                            onChange={setBroadcastDraft}
+                            label="Also Send Push + WhatsApp Alert"
+                          />
                         ) : null}
                       </div>
                     </div>
@@ -330,7 +354,11 @@ export function OpenDeskInbox({
                         onClick={() => handleSaveModeration(sub.id)}
                         className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 py-2 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50"
                       >
-                        <Send className="h-3.5 w-3.5 text-amber-400" />
+                        {saving ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-400" />
+                        ) : (
+                          <Send className="h-3.5 w-3.5 text-amber-400" />
+                        )}
                         {saving ? "Saving..." : "Save Reply"}
                       </button>
                     </div>
@@ -347,11 +375,20 @@ export function OpenDeskInbox({
 
                     <button
                       type="button"
+                      disabled={deletingId === sub.id}
                       onClick={() => handleDelete(sub.id)}
-                      className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50"
+                      className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
+                        confirmDeleteId === sub.id
+                          ? "bg-rose-600 text-white"
+                          : "text-rose-600 hover:bg-rose-50"
+                      }`}
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      Delete
+                      {deletingId === sub.id ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Trash2 className="h-3.5 w-3.5" />
+                      )}
+                      {confirmDeleteId === sub.id ? "Confirm?" : "Delete"}
                     </button>
                   </div>
                 )}

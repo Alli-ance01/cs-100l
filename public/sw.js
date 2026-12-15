@@ -1,4 +1,4 @@
-const CACHE_NAME = "cs100l-shell-v4";
+const CACHE_NAME = "cs100l-shell-v5";
 const SHELL_URLS = ["/", "/tasks", "/updates", "/opendesk", "/venues", "/manifest.json"];
 
 self.addEventListener("install", (event) => {

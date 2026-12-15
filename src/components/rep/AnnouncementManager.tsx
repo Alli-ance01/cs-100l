@@ -1,7 +1,10 @@
 "use client";
 
-import { Megaphone, Pin, Send, Trash2 } from "lucide-react";
+import { Loader2, Megaphone, Pin, Send, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { useToast } from "@/components/ToastProvider";
+import { Toggle } from "@/components/ui/Toggle";
+import { getFriendlyErrorMessage } from "@/lib/errors";
 import { formatRelativeTime } from "@/lib/time";
 import type { AlertItem, Course } from "@/lib/types";
 
@@ -22,6 +25,7 @@ export function AnnouncementManager({
   alerts,
   onPublished,
 }: AnnouncementManagerProps) {
+  const toast = useToast();
   const [courseId, setCourseId] = useState("");
   const [headline, setHeadline] = useState("");
   const [details, setDetails] = useState("");
@@ -30,6 +34,8 @@ export function AnnouncementManager({
   const [pinned, setPinned] = useState(false);
   const [sendPush, setSendPush] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState("");
 
   const handlePublish = async (e: React.FormEvent) => {
@@ -70,35 +76,62 @@ export function AnnouncementManager({
         pushWarning: json.pushWarning,
         whatsappText: json.whatsappText ?? "",
       });
+      toast.success("Announcement published!");
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to publish notice.");
+      const msg = getFriendlyErrorMessage(err, "Failed to publish notice.");
+      setErrorMsg(msg);
+      toast.error(msg);
     } finally {
       setBusy(false);
     }
   };
 
   const handleTogglePin = async (alert: AlertItem) => {
-    const token = await getIdToken();
-    await fetch("/api/alerts/publish", {
-      method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ id: alert.id, pinned: !alert.pinned }),
-    });
+    setBusyId(`pin_${alert.id}`);
+    try {
+      const token = await getIdToken();
+      const res = await fetch("/api/alerts/publish", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ id: alert.id, pinned: !alert.pinned }),
+      });
+      if (!res.ok) throw new Error("Failed to update pin.");
+      toast.success(alert.pinned ? "Notice unpinned." : "Notice pinned to top!");
+    } catch (err) {
+      toast.error(getFriendlyErrorMessage(err, "Failed to update pin."));
+    } finally {
+      setBusyId(null);
+    }
   };
 
   const handleDelete = async (id: string) => {
-    const token = await getIdToken();
-    await fetch("/api/alerts/publish", {
-      method: "DELETE",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ id }),
-    });
+    if (confirmDeleteId !== id) {
+      setConfirmDeleteId(id);
+      setTimeout(() => setConfirmDeleteId((c) => (c === id ? null : c)), 3500);
+      return;
+    }
+    setBusyId(`del_${id}`);
+    try {
+      const token = await getIdToken();
+      const res = await fetch("/api/alerts/publish", {
+        method: "DELETE",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ id }),
+      });
+      if (!res.ok) throw new Error("Failed to delete notice.");
+      setConfirmDeleteId(null);
+      toast.success("Notice deleted.");
+    } catch (err) {
+      toast.error(getFriendlyErrorMessage(err, "Failed to delete notice."));
+    } finally {
+      setBusyId(null);
+    }
   };
 
   return (
@@ -164,24 +197,10 @@ export function AnnouncementManager({
           />
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-          <div className="flex items-center gap-4 text-xs font-semibold text-slate-700">
-            <label className="flex items-center gap-1.5">
-              <input
-                type="checkbox"
-                checked={sendPush}
-                onChange={(e) => setSendPush(e.target.checked)}
-              />
-              Send Push Alert
-            </label>
-            <label className="flex items-center gap-1.5">
-              <input
-                type="checkbox"
-                checked={pinned}
-                onChange={(e) => setPinned(e.target.checked)}
-              />
-              Pin to Top
-            </label>
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <div className="flex flex-wrap items-center gap-4">
+            <Toggle size="sm" checked={sendPush} onChange={setSendPush} label="Send Push" />
+            <Toggle size="sm" checked={pinned} onChange={setPinned} label="Pin to Top" />
           </div>
 
           <button
@@ -189,7 +208,11 @@ export function AnnouncementManager({
             disabled={busy}
             className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50"
           >
-            <Send className="h-3.5 w-3.5 text-amber-400" />
+            {busy ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-400" />
+            ) : (
+              <Send className="h-3.5 w-3.5 text-amber-400" />
+            )}
             {busy ? "Posting..." : "Publish Notice"}
           </button>
         </div>
@@ -229,6 +252,7 @@ export function AnnouncementManager({
             <div className="flex shrink-0 items-center gap-1">
               <button
                 type="button"
+                disabled={busyId === `pin_${a.id}`}
                 onClick={() => handleTogglePin(a)}
                 className={`rounded-lg p-1.5 ${
                   a.pinned
@@ -237,15 +261,29 @@ export function AnnouncementManager({
                 }`}
                 title={a.pinned ? "Unpin notice" : "Pin to top"}
               >
-                <Pin className="h-4 w-4" />
+                {busyId === `pin_${a.id}` ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Pin className="h-4 w-4" />
+                )}
               </button>
               <button
                 type="button"
+                disabled={busyId === `del_${a.id}`}
                 onClick={() => handleDelete(a.id)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                className={`inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-bold ${
+                  confirmDeleteId === a.id
+                    ? "bg-rose-600 text-white"
+                    : "text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                }`}
                 title="Delete notice"
               >
-                <Trash2 className="h-4 w-4" />
+                {busyId === `del_${a.id}` ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Trash2 className="h-4 w-4" />
+                )}
+                {confirmDeleteId === a.id ? "Confirm?" : null}
               </button>
             </div>
           </div>

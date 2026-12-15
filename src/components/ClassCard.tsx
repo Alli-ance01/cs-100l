@@ -14,6 +14,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { useState } from "react";
+import { useToast } from "@/components/ToastProvider";
 import { getPlatformLabel } from "@/lib/platforms";
 import { formatRelativeTime, formatTime12h } from "@/lib/time";
 import type { MergedClassSession, Venue } from "@/lib/types";
@@ -30,6 +31,7 @@ export function ClassCard({
   isOngoing = false,
   onSelectVenue,
 }: ClassCardProps) {
+  const toast = useToast();
   const [copiedCode, setCopiedCode] = useState(false);
 
   const venueDisplay = session.customVenueName || session.venue?.name || "Venue TBA";
@@ -120,9 +122,10 @@ export function ClassCard({
     try {
       await navigator.clipboard.writeText(session.meetingCode);
       setCopiedCode(true);
+      toast.success("Meeting ID / Passcode copied!");
       setTimeout(() => setCopiedCode(false), 1800);
     } catch {
-      // Ignore clipboard failure
+      toast.error("Could not copy to clipboard.");
     }
   };
 

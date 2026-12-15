@@ -1,6 +1,7 @@
 "use client";
 
 import { Check, X } from "lucide-react";
+import { useToast } from "@/components/ToastProvider";
 import type { Course } from "@/lib/types";
 
 interface CourseFilterSheetProps {
@@ -18,6 +19,7 @@ export function CourseFilterSheet({
   onChange,
   onClose,
 }: CourseFilterSheetProps) {
+  const toast = useToast();
   if (!open) return null;
 
   const activeCourses = courses.filter((c) => c.active);
@@ -126,7 +128,10 @@ export function CourseFilterSheet({
 
         <button
           type="button"
-          onClick={onClose}
+          onClick={() => {
+            toast.success("Course filter saved.");
+            onClose();
+          }}
           className="mt-4 w-full rounded-xl bg-slate-900 py-3 text-sm font-bold text-white hover:bg-slate-800"
         >
           Done

@@ -1,7 +1,10 @@
 "use client";
 
-import { UserPlus } from "lucide-react";
+import { Loader2, UserPlus } from "lucide-react";
 import { useState } from "react";
+import { useToast } from "@/components/ToastProvider";
+import { Toggle } from "@/components/ui/Toggle";
+import { getFriendlyErrorMessage } from "@/lib/errors";
 import type { RepProfile } from "@/lib/types";
 
 interface TeamManagerProps {
@@ -17,10 +20,12 @@ export function TeamManager({
   getIdToken,
   onRefresh,
 }: TeamManagerProps) {
+  const toast = useToast();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const [togglingUid, setTogglingUid] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState("");
 
   const isLead = currentRep.role === "lead_rep";
@@ -43,22 +48,26 @@ export function TeamManager({
           password: password || undefined,
         }),
       });
-      const json = await res.json();
+      const raw = await res.text();
+      const json = raw ? JSON.parse(raw) : {};
       if (!res.ok) throw new Error(json.error || "Could not add rep.");
+      toast.success(`Added ${name.trim()} as Assistant Rep!`);
       setName("");
       setEmail("");
       setPassword("");
       await onRefresh();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to add rep.");
+      const msg = getFriendlyErrorMessage(err, "Failed to add rep.");
+      setErrorMsg(msg);
+      toast.error(msg);
     } finally {
       setBusy(false);
     }
   };
 
-  const handleToggleActive = async (target: RepProfile) => {
+  const handleToggleActive = async (target: RepProfile, nextActive: boolean) => {
     setErrorMsg("");
-    setBusy(true);
+    setTogglingUid(target.uid);
     try {
       const token = await getIdToken();
       const res = await fetch("/api/reps", {
@@ -69,16 +78,22 @@ export function TeamManager({
         },
         body: JSON.stringify({
           uid: target.uid,
-          active: !target.active,
+          active: nextActive,
         }),
       });
-      const json = await res.json();
+      const raw = await res.text();
+      const json = raw ? JSON.parse(raw) : {};
       if (!res.ok) throw new Error(json.error || "Could not update rep.");
+      toast.success(
+        nextActive ? `Reactivated ${target.name}.` : `Deactivated ${target.name}.`
+      );
       await onRefresh();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to update rep.");
+      const msg = getFriendlyErrorMessage(err, "Failed to update rep.");
+      setErrorMsg(msg);
+      toast.error(msg);
     } finally {
-      setBusy(false);
+      setTogglingUid(null);
     }
   };
 
@@ -93,8 +108,8 @@ export function TeamManager({
             Add Assistant Course Rep
           </h3>
           <p className="text-xs text-slate-500">
-            Assistant Reps can post venue changes & cancellations, with their name shown
-            on every update.
+            Assistant Reps can post virtual links, tasks, announcements, and answer
+            OpenDesk messages, with their name shown on every update.
           </p>
 
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -102,7 +117,7 @@ export function TeamManager({
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Full Name (e.g. Tunde A.)"
+              placeholder="Full Name"
               className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
               required
             />
@@ -133,7 +148,11 @@ export function TeamManager({
             disabled={busy}
             className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
           >
-            <UserPlus className="h-3.5 w-3.5" />
+            {busy ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <UserPlus className="h-3.5 w-3.5" />
+            )}
             {busy ? "Adding..." : "Add Assistant Rep"}
           </button>
         </form>
@@ -165,18 +184,12 @@ export function TeamManager({
             </div>
 
             {isLead && r.uid !== currentRep.uid ? (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => handleToggleActive(r)}
-                className={`rounded-lg border px-3 py-1.5 text-xs font-bold ${
-                  r.active
-                    ? "border-rose-200 text-rose-700 hover:bg-rose-50"
-                    : "border-emerald-200 text-emerald-700 hover:bg-emerald-50"
-                }`}
-              >
-                {r.active ? "Deactivate" : "Reactivate"}
-              </button>
+              <Toggle
+                size="sm"
+                checked={r.active}
+                loading={togglingUid === r.uid}
+                onChange={(next) => handleToggleActive(r, next)}
+              />
             ) : null}
           </div>
         ))}

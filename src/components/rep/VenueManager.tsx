@@ -1,8 +1,10 @@
 "use client";
 
 import { deleteDoc, doc, setDoc } from "firebase/firestore";
-import { Plus, Trash2 } from "lucide-react";
+import { Loader2, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { useToast } from "@/components/ToastProvider";
+import { getFriendlyErrorMessage } from "@/lib/errors";
 import { getFirebaseClient } from "@/lib/firebase-client";
 import type { Venue } from "@/lib/types";
 
@@ -11,41 +13,63 @@ interface VenueManagerProps {
 }
 
 export function VenueManager({ venues }: VenueManagerProps) {
+  const toast = useToast();
   const [name, setName] = useState("");
   const [shortCode, setShortCode] = useState("");
   const [building, setBuilding] = useState("");
   const [landmarkNote, setLandmarkNote] = useState("");
   const [mapsUrl, setMapsUrl] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     const client = getFirebaseClient();
     if (!client || !name.trim() || !shortCode.trim()) return;
 
-    const id = shortCode.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-");
-    const fallbackMaps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-      `${name.trim()} University of Ibadan`
-    )}`;
+    setSaving(true);
+    try {
+      const id = shortCode.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-");
+      const fallbackMaps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+        `${name.trim()} University of Ibadan`
+      )}`;
 
-    await setDoc(doc(client.db, "venues", id), {
-      name: name.trim(),
-      shortCode: shortCode.trim(),
-      building: building.trim() || "University of Ibadan",
-      landmarkNote: landmarkNote.trim() || "Main campus lecture venue.",
-      mapsUrl: mapsUrl.trim() || fallbackMaps,
-    });
+      await setDoc(doc(client.db, "venues", id), {
+        name: name.trim(),
+        shortCode: shortCode.trim(),
+        building: building.trim() || "University of Ibadan",
+        landmarkNote: landmarkNote.trim() || "Main campus lecture venue.",
+        mapsUrl: mapsUrl.trim() || fallbackMaps,
+      });
 
-    setName("");
-    setShortCode("");
-    setBuilding("");
-    setLandmarkNote("");
-    setMapsUrl("");
+      toast.success(`Saved venue "${shortCode.trim()}"!`);
+      setName("");
+      setShortCode("");
+      setBuilding("");
+      setLandmarkNote("");
+      setMapsUrl("");
+    } catch (err) {
+      toast.error(getFriendlyErrorMessage(err, "Could not save venue."));
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleDelete = async (id: string) => {
+    if (confirmDeleteId !== id) {
+      setConfirmDeleteId(id);
+      setTimeout(() => setConfirmDeleteId((c) => (c === id ? null : c)), 3500);
+      return;
+    }
     const client = getFirebaseClient();
     if (!client) return;
-    await deleteDoc(doc(client.db, "venues", id));
+    try {
+      await deleteDoc(doc(client.db, "venues", id));
+      setConfirmDeleteId(null);
+      toast.success("Venue removed.");
+    } catch (err) {
+      toast.error(getFriendlyErrorMessage(err, "Could not delete venue."));
+    }
   };
 
   return (
@@ -103,9 +127,15 @@ export function VenueManager({ venues }: VenueManagerProps) {
 
         <button
           type="submit"
-          className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white"
+          disabled={saving}
+          className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
         >
-          <Plus className="h-3.5 w-3.5" /> Save Venue
+          {saving ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <Plus className="h-3.5 w-3.5" />
+          )}
+          {saving ? "Saving..." : "Save Venue"}
         </button>
       </form>
 
@@ -128,10 +158,15 @@ export function VenueManager({ venues }: VenueManagerProps) {
             <button
               type="button"
               onClick={() => handleDelete(v.id)}
-              className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-bold ${
+                confirmDeleteId === v.id
+                  ? "bg-rose-600 text-white"
+                  : "text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+              }`}
               aria-label="Delete venue"
             >
               <Trash2 className="h-4 w-4" />
+              {confirmDeleteId === v.id ? "Confirm?" : null}
             </button>
           </div>
         ))}
