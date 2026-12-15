@@ -12,6 +12,9 @@ interface VenueManagerProps {
   venues: Venue[];
 }
 
+const INPUT_CLS =
+  "w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-amber-400";
+
 export function VenueManager({ venues }: VenueManagerProps) {
   const toast = useToast();
   const [name, setName] = useState("");
@@ -76,9 +79,9 @@ export function VenueManager({ venues }: VenueManagerProps) {
     <div className="space-y-5">
       <form
         onSubmit={handleSave}
-        className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4"
+        className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
       >
-        <h3 className="text-sm font-extrabold text-slate-900">
+        <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
           Add / Update UI Campus Venue
         </h3>
 
@@ -88,7 +91,7 @@ export function VenueManager({ venues }: VenueManagerProps) {
             value={shortCode}
             onChange={(e) => setShortCode(e.target.value)}
             placeholder="Short Code (e.g. SLT)"
-            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            className={INPUT_CLS}
             required
           />
           <input
@@ -96,7 +99,7 @@ export function VenueManager({ venues }: VenueManagerProps) {
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Full Venue Name"
-            className="rounded-xl border border-slate-300 px-3 py-2 text-sm sm:col-span-2"
+            className={`${INPUT_CLS} sm:col-span-2`}
             required
           />
         </div>
@@ -106,7 +109,7 @@ export function VenueManager({ venues }: VenueManagerProps) {
           value={building}
           onChange={(e) => setBuilding(e.target.value)}
           placeholder="Building / Faculty (e.g. Faculty of Science)"
-          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+          className={INPUT_CLS}
         />
 
         <input
@@ -114,7 +117,7 @@ export function VenueManager({ venues }: VenueManagerProps) {
           value={landmarkNote}
           onChange={(e) => setLandmarkNote(e.target.value)}
           placeholder="Landmark note for 100L students (e.g. Behind Chemistry block)"
-          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+          className={INPUT_CLS}
         />
 
         <input
@@ -122,13 +125,13 @@ export function VenueManager({ venues }: VenueManagerProps) {
           value={mapsUrl}
           onChange={(e) => setMapsUrl(e.target.value)}
           placeholder="Google Maps link (auto-generated if left blank)"
-          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+          className={INPUT_CLS}
         />
 
         <button
           type="submit"
           disabled={saving}
-          className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+          className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white disabled:opacity-50 dark:bg-amber-400 dark:text-slate-950"
         >
           {saving ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -143,25 +146,27 @@ export function VenueManager({ venues }: VenueManagerProps) {
         {venues.map((v) => (
           <div
             key={v.id}
-            className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-3.5 py-2.5"
+            className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-900"
           >
-            <div>
-              <div className="text-sm font-bold text-slate-900">
-                <span className="mr-2 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs">
+            <div className="min-w-0">
+              <div className="text-sm font-bold text-slate-900 dark:text-white">
+                <span className="mr-2 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs dark:bg-slate-800 dark:text-amber-300">
                   {v.shortCode}
                 </span>
                 {v.name}
               </div>
-              <div className="text-xs text-slate-500">{v.landmarkNote}</div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">
+                {v.landmarkNote}
+              </div>
             </div>
 
             <button
               type="button"
               onClick={() => handleDelete(v.id)}
-              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-bold ${
+              className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-bold ${
                 confirmDeleteId === v.id
                   ? "bg-rose-600 text-white"
-                  : "text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                  : "text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
               }`}
               aria-label="Delete venue"
             >

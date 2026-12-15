@@ -1,12 +1,13 @@
 import type { Metadata, Viewport } from "next";
 import { SwRegistrar } from "@/components/SwRegistrar";
+import { ThemeProvider } from "@/components/ThemeProvider";
 import { ToastProvider } from "@/components/ToastProvider";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "CS 100L Tracker — University of Ibadan",
+  title: "CSDesk — UI Computer Science (2K31)",
   description:
-    "Real-time lecture timetable, venue tracker, and instant class rep alerts for University of Ibadan Computer Science 100L.",
+    "Real-time virtual & campus schedule, tasks, announcements, and anonymous OpenDesk for University of Ibadan Computer Science (Class of 2K31).",
   manifest: "/manifest.json",
   icons: {
     icon: [
@@ -18,15 +19,28 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "CS 100L",
+    title: "CSDesk",
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0f172a",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#060911" },
+  ],
   width: "device-width",
   initialScale: 1,
 };
+
+const themeInitScript = `
+(function(){
+  try {
+    var saved = localStorage.getItem('csdesk_theme_v1');
+    var dark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+    document.documentElement.classList.toggle('dark', dark);
+  } catch (e) {}
+})();
+`;
 
 export default function RootLayout({
   children,
@@ -34,10 +48,15 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
-      <body className="min-h-screen bg-slate-50 text-slate-900 antialiased">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
+      <body className="min-h-screen bg-slate-50 text-slate-900 antialiased transition-colors dark:bg-[#060911] dark:text-slate-100">
         <SwRegistrar />
-        <ToastProvider>{children}</ToastProvider>
+        <ThemeProvider>
+          <ToastProvider>{children}</ToastProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

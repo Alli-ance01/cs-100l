@@ -85,14 +85,16 @@ export default function UpdatesPage() {
     return (
       <article
         key={alert.id}
-        className={`rounded-2xl bg-white p-4 shadow-xs ${
-          highlightPinned ? "border-2 border-amber-400" : "border border-slate-200"
+        className={`rounded-2xl bg-white p-4 shadow-xs dark:bg-slate-900 ${
+          highlightPinned
+            ? "border-2 border-amber-400"
+            : "border border-slate-200 dark:border-slate-800"
         }`}
       >
         <div className="flex items-start justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             {alert.pinned ? (
-              <span className="inline-flex items-center gap-1 rounded-md bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold uppercase text-amber-900">
+              <span className="inline-flex items-center gap-1 rounded-md bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold uppercase text-amber-900 dark:bg-amber-400/20 dark:text-amber-300">
                 <Pin className="h-3 w-3" /> Pinned
               </span>
             ) : null}
@@ -102,23 +104,30 @@ export default function UpdatesPage() {
               {alert.type === "general" ? "Announcement" : alert.type.replace(/_/g, " ")}
             </span>
           </div>
-          <span className="text-xs font-medium text-slate-400">
+          <span className="text-xs font-medium text-slate-400 dark:text-slate-500">
             {formatRelativeTime(alert.createdAt)}
           </span>
         </div>
 
-        <h2 className="mt-2 text-base font-extrabold text-slate-900">{alert.headline}</h2>
-        <p className="mt-1 whitespace-pre-line text-sm text-slate-600">{alert.details}</p>
+        <h2 className="mt-2 text-base font-extrabold text-slate-900 dark:text-white">
+          {alert.headline}
+        </h2>
+        <p className="mt-1 whitespace-pre-line text-sm text-slate-600 dark:text-slate-300">
+          {alert.details}
+        </p>
 
         {alert.venueLandmark ? (
-          <p className="mt-2 rounded-lg bg-slate-50 px-3 py-1.5 text-xs text-slate-600">
+          <p className="mt-2 rounded-lg bg-slate-50 px-3 py-1.5 text-xs text-slate-600 dark:bg-slate-950 dark:text-slate-400">
             <strong>Landmark:</strong> {alert.venueLandmark}
           </p>
         ) : null}
 
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-xs">
-          <span className="text-slate-500">
-            Posted by <strong className="text-slate-800">{alert.createdByName}</strong>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-xs dark:border-slate-800">
+          <span className="text-slate-500 dark:text-slate-400">
+            Posted by{" "}
+            <strong className="text-slate-800 dark:text-slate-200">
+              {alert.createdByName}
+            </strong>
           </span>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -127,7 +136,7 @@ export default function UpdatesPage() {
                 href={alert.linkUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1 font-bold text-white hover:bg-slate-800"
+                className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1 font-bold text-white hover:bg-slate-800 dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300"
               >
                 {alert.linkLabel || "Open Link"} <ExternalLink className="h-3 w-3" />
               </a>
@@ -137,7 +146,7 @@ export default function UpdatesPage() {
                 href={alert.mapsUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 font-bold text-slate-700 hover:bg-slate-50"
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
               >
                 Map <ExternalLink className="h-3 w-3" />
               </a>
@@ -165,16 +174,16 @@ export default function UpdatesPage() {
     >
       <div className="space-y-4">
         <div>
-          <h1 className="text-lg font-extrabold tracking-tight text-slate-900">
+          <h1 className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
             Announcements &amp; Live Notices
           </h1>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-500 dark:text-slate-400">
             Official departmental info, virtual class links, deadlines, and urgent rep
             alerts.
           </p>
         </div>
 
-        <div className="flex gap-1.5 overflow-x-auto pb-1">
+        <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1">
           {(
             [
               { id: "all", label: "All" },
@@ -190,8 +199,8 @@ export default function UpdatesPage() {
               onClick={() => setFilter(item.id)}
               className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
                 filter === item.id
-                  ? "bg-slate-900 text-white"
-                  : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+                  ? "bg-slate-900 text-white dark:bg-amber-400 dark:text-slate-950"
+                  : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
               }`}
             >
               {item.label}
@@ -201,7 +210,7 @@ export default function UpdatesPage() {
 
         {filter === "all" && pinnedAlerts.length > 0 ? (
           <section className="space-y-2.5">
-            <h2 className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-amber-800">
+            <h2 className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-amber-800 dark:text-amber-400">
               <Pin className="h-3.5 w-3.5" /> Pinned Notices
             </h2>
             {pinnedAlerts.map((a) => renderCard(a, true))}
@@ -211,12 +220,12 @@ export default function UpdatesPage() {
         {data.loading ? (
           <SkeletonList count={3} />
         ) : filtered.length === 0 && (filter !== "all" || pinnedAlerts.length === 0) ? (
-          <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
-            <Bell className="mx-auto h-8 w-8 text-slate-300" />
-            <p className="mt-2 text-sm font-semibold text-slate-700">
+          <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center dark:border-slate-800 dark:bg-slate-900">
+            <Bell className="mx-auto h-8 w-8 text-slate-300 dark:text-slate-700" />
+            <p className="mt-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
               No notices in this category yet.
             </p>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
               Whenever a Course Rep posts an announcement or virtual link, it appears here
               instantly.
             </p>

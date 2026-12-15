@@ -1,6 +1,6 @@
-# CS 100L Hub — University of Ibadan
+# CSDesk — UI Computer Science (Class of 2K31)
 
-Real-time class hub and anonymous **OpenDesk** portal for **University of Ibadan Computer Science 100L**.
+Real-time class hub and anonymous **OpenDesk** portal for **University of Ibadan Computer Science (Class of 2K31)**.
 
 ## Modes
 - **Course Hub**:

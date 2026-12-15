@@ -29,10 +29,22 @@ import { buildWhatsAppShareUrl } from "@/lib/whatsapp";
 const DONE_TASKS_KEY = "cs100l_done_tasks_v1";
 
 const KIND_META: Record<TaskKind, { label: string; pill: string }> = {
-  assignment: { label: "Assignment", pill: "bg-amber-100 text-amber-950" },
-  lms_discussion: { label: "LMS Discussion", pill: "bg-sky-100 text-sky-950" },
-  activity: { label: "Activity", pill: "bg-emerald-100 text-emerald-950" },
-  quiz: { label: "Quiz / Test", pill: "bg-violet-100 text-violet-950" },
+  assignment: {
+    label: "Assignment",
+    pill: "bg-amber-100 text-amber-950 dark:bg-amber-400/20 dark:text-amber-300",
+  },
+  lms_discussion: {
+    label: "LMS Discussion",
+    pill: "bg-sky-100 text-sky-950 dark:bg-sky-500/20 dark:text-sky-300",
+  },
+  activity: {
+    label: "Activity",
+    pill: "bg-emerald-100 text-emerald-950 dark:bg-emerald-500/20 dark:text-emerald-300",
+  },
+  quiz: {
+    label: "Quiz / Test",
+    pill: "bg-violet-100 text-violet-950 dark:bg-violet-500/20 dark:text-violet-300",
+  },
 };
 
 export default function TasksPage() {
@@ -144,17 +156,17 @@ export default function TasksPage() {
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h1 className="text-lg font-extrabold tracking-tight text-slate-900">
+            <h1 className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
               Tasks, Assignments &amp; LMS
             </h1>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               LMS discussions, quizzes, and coursework posted by your Course Reps. Check
               items off as you finish them.
             </p>
           </div>
 
-          <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5">
-            <span className="text-xs font-bold text-slate-700">
+          <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5 dark:border-slate-800 dark:bg-slate-900">
+            <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
               Show Done ({doneIds.length})
             </span>
             <Toggle size="sm" checked={showCompleted} onChange={setShowCompleted} />
@@ -162,7 +174,7 @@ export default function TasksPage() {
         </div>
 
         {/* Kind Filters */}
-        <div className="flex gap-1.5 overflow-x-auto pb-1">
+        <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1">
           {(
             [
               { id: "all", label: "All Tasks" },
@@ -178,8 +190,8 @@ export default function TasksPage() {
               onClick={() => setFilterKind(item.id)}
               className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
                 filterKind === item.id
-                  ? "bg-slate-900 text-white"
-                  : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+                  ? "bg-slate-900 text-white dark:bg-amber-400 dark:text-slate-950"
+                  : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
               }`}
             >
               {item.label}
@@ -190,14 +202,14 @@ export default function TasksPage() {
         {data.loading ? (
           <SkeletonList count={3} />
         ) : activeList.length === 0 ? (
-          <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
-            <CheckSquare className="mx-auto h-8 w-8 text-slate-300" />
-            <p className="mt-2 text-sm font-bold text-slate-700">
+          <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center dark:border-slate-800 dark:bg-slate-900">
+            <CheckSquare className="mx-auto h-8 w-8 text-slate-300 dark:text-slate-700" />
+            <p className="mt-2 text-sm font-bold text-slate-700 dark:text-slate-200">
               {visibleTasks.length > 0
                 ? "You checked off all active tasks!"
                 : "No assignments or LMS activities posted yet."}
             </p>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
               New assignments, LMS forum threads, and quizzes from your reps appear here
               in real time.
             </p>
@@ -212,14 +224,14 @@ export default function TasksPage() {
               return (
                 <article
                   key={task.id}
-                  className={`rounded-2xl border bg-white p-4 shadow-xs transition ${
+                  className={`rounded-2xl border bg-white p-4 shadow-xs transition dark:bg-slate-900 ${
                     isDone
-                      ? "border-slate-200 opacity-65"
+                      ? "border-slate-200 opacity-65 dark:border-slate-800"
                       : task.pinned
                       ? "border-amber-400 border-2"
                       : due.urgent
-                      ? "border-rose-300 border-2"
-                      : "border-slate-200"
+                      ? "border-rose-300 border-2 dark:border-rose-500/70"
+                      : "border-slate-200 dark:border-slate-800"
                   }`}
                 >
                   <div className="flex items-start gap-3">
@@ -229,7 +241,7 @@ export default function TasksPage() {
                       className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border-2 transition ${
                         isDone
                           ? "border-emerald-600 bg-emerald-600 text-white"
-                          : "border-slate-300 bg-white hover:border-slate-900"
+                          : "border-slate-300 bg-white hover:border-slate-900 dark:border-slate-600 dark:bg-slate-950 dark:hover:border-amber-400"
                       }`}
                       aria-label={isDone ? "Mark task incomplete" : "Mark task done"}
                     >
@@ -239,7 +251,7 @@ export default function TasksPage() {
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="rounded-md bg-slate-900 px-2 py-0.5 font-mono text-[11px] font-extrabold text-amber-400">
+                          <span className="rounded-md bg-slate-900 px-2 py-0.5 font-mono text-[11px] font-extrabold text-amber-400 dark:bg-slate-800">
                             {task.courseCode}
                           </span>
                           <span
@@ -248,7 +260,7 @@ export default function TasksPage() {
                             {meta.label}
                           </span>
                           {task.pinned ? (
-                            <span className="inline-flex items-center gap-0.5 rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                            <span className="inline-flex items-center gap-0.5 rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900 dark:bg-amber-400/20 dark:text-amber-300">
                               <Pin className="h-2.5 w-2.5" /> Pinned
                             </span>
                           ) : null}
@@ -257,12 +269,12 @@ export default function TasksPage() {
                         <span
                           className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${
                             isDone
-                              ? "bg-emerald-100 text-emerald-800"
+                              ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300"
                               : due.overdue
-                              ? "bg-slate-200 text-slate-600"
+                              ? "bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
                               : due.urgent
                               ? "bg-rose-600 text-white"
-                              : "bg-slate-100 text-slate-700"
+                              : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
                           }`}
                         >
                           <Clock className="h-3 w-3" />
@@ -272,25 +284,29 @@ export default function TasksPage() {
 
                       <h2
                         className={`mt-2 text-base font-extrabold leading-snug ${
-                          isDone ? "text-slate-400 line-through" : "text-slate-900"
+                          isDone
+                            ? "text-slate-400 line-through dark:text-slate-600"
+                            : "text-slate-900 dark:text-white"
                         }`}
                       >
                         {task.title}
                       </h2>
 
-                      <p className="mt-1 whitespace-pre-line text-sm text-slate-600">
+                      <p className="mt-1 whitespace-pre-line text-sm text-slate-600 dark:text-slate-300">
                         {task.instructions}
                       </p>
 
-                      <div className="mt-2 font-mono text-[11px] font-semibold text-slate-500">
+                      <div className="mt-2 font-mono text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                         Deadline: {formatHumanDate(task.dueDate)} ·{" "}
                         {formatTime12h(task.dueTime)} WAT
                       </div>
 
-                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
-                        <span className="text-[11px] font-medium text-slate-500">
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 dark:border-slate-800">
+                        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
                           Posted by{" "}
-                          <strong className="text-slate-700">{task.createdByName}</strong>
+                          <strong className="text-slate-700 dark:text-slate-200">
+                            {task.createdByName}
+                          </strong>
                         </span>
 
                         <div className="flex items-center gap-2">
@@ -299,9 +315,9 @@ export default function TasksPage() {
                               href={task.linkUrl}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-800"
+                              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-800 dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300"
                             >
-                              <BookOpen className="h-3.5 w-3.5 text-amber-400" />
+                              <BookOpen className="h-3.5 w-3.5 text-amber-400 dark:text-slate-950" />
                               {task.linkLabel || "Open Portal"}
                               <ExternalLink className="h-3 w-3 opacity-75" />
                             </a>
@@ -311,7 +327,7 @@ export default function TasksPage() {
                             href={shareTask(task)}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 rounded-xl bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
+                            className="inline-flex items-center gap-1 rounded-xl bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25"
                           >
                             <Share2 className="h-3 w-3" />
                             Share

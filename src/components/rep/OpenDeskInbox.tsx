@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useToast } from "@/components/ToastProvider";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import { SkeletonList } from "@/components/ui/SkeletonList";
 import { Toggle } from "@/components/ui/Toggle";
 import { getFriendlyErrorMessage } from "@/lib/errors";
@@ -62,7 +63,7 @@ export function OpenDeskInbox({
       setItems(list);
       onCountChange?.(list.filter((s) => s.status === "new").length);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Could not load OpenDesk inbox.");
+      setErrorMsg(getFriendlyErrorMessage(err, "Could not load OpenDesk inbox."));
     } finally {
       setLoading(false);
     }
@@ -90,9 +91,7 @@ export function OpenDeskInbox({
       })
       .catch((err) => {
         if (!cancelled) {
-          setErrorMsg(
-            err instanceof Error ? err.message : "Could not load OpenDesk inbox."
-          );
+          setErrorMsg(getFriendlyErrorMessage(err, "Could not load OpenDesk inbox."));
         }
       })
       .finally(() => {
@@ -189,14 +188,14 @@ export function OpenDeskInbox({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-3.5">
+      <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
         <div className="flex items-center gap-2">
-          <MessageSquareHeart className="h-4 w-4 text-amber-600" />
+          <MessageSquareHeart className="h-4 w-4 text-amber-500" />
           <div>
-            <div className="text-sm font-extrabold text-slate-900">
+            <div className="text-sm font-extrabold text-slate-900 dark:text-white">
               Private OpenDesk Inbox ({items.length})
             </div>
-            <div className="text-[11px] text-slate-500">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">
               Only visible to Lead Rep &amp; Assistant Rep until you publish anonymized.
             </div>
           </div>
@@ -204,7 +203,7 @@ export function OpenDeskInbox({
         <button
           type="button"
           onClick={() => loadInbox()}
-          className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+          className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
           Refresh
@@ -212,7 +211,7 @@ export function OpenDeskInbox({
       </div>
 
       {errorMsg ? (
-        <div className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+        <div className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">
           {errorMsg}
         </div>
       ) : null}
@@ -220,7 +219,7 @@ export function OpenDeskInbox({
       {loading ? (
         <SkeletonList count={3} />
       ) : items.length === 0 ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600">
+        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
           No OpenDesk submissions yet.
         </div>
       ) : (
@@ -230,29 +229,29 @@ export function OpenDeskInbox({
             return (
               <article
                 key={sub.id}
-                className={`rounded-2xl bg-white p-4 shadow-xs ${
+                className={`rounded-2xl bg-white p-4 shadow-xs dark:bg-slate-900 ${
                   sub.status === "new"
                     ? "border-2 border-amber-400"
-                    : "border border-slate-200"
+                    : "border border-slate-200 dark:border-slate-800"
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-extrabold text-slate-800">
+                    <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-extrabold text-slate-800 dark:bg-slate-800 dark:text-amber-300">
                       {sub.trackingCode}
                     </span>
-                    <span className="rounded bg-slate-900 px-2 py-0.5 text-[10px] font-bold uppercase text-white">
+                    <span className="rounded bg-slate-900 px-2 py-0.5 text-[10px] font-bold uppercase text-white dark:bg-slate-800">
                       {sub.category.replace("_", " ")}
                     </span>
-                    <span className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase text-slate-600">
+                    <span className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                       {sub.status.replace("_", " ")}
                     </span>
                     {sub.isPublic ? (
-                      <span className="inline-flex items-center gap-1 rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-900">
+                      <span className="inline-flex items-center gap-1 rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-300">
                         <Eye className="h-3 w-3" /> Public Board
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500">
+                      <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-400">
                         <EyeOff className="h-3 w-3" /> Private
                       </span>
                     )}
@@ -262,26 +261,26 @@ export function OpenDeskInbox({
                   </span>
                 </div>
 
-                <div className="mt-2 flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
+                <div className="mt-2 flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                   <Lock className="h-3 w-3" />
                   Sender:{" "}
-                  <strong className="text-slate-800">
+                  <strong className="text-slate-800 dark:text-slate-200">
                     {sub.isAnonymous
                       ? "Anonymous Student"
                       : `${sub.senderName || "Named Student"} (Private to Reps)`}
                   </strong>
                 </div>
 
-                <h4 className="mt-1.5 text-base font-extrabold text-slate-900">
+                <h4 className="mt-1.5 text-base font-extrabold text-slate-900 dark:text-white">
                   {sub.subject}
                 </h4>
-                <p className="mt-1 whitespace-pre-line text-sm text-slate-700">
+                <p className="mt-1 whitespace-pre-line text-sm text-slate-700 dark:text-slate-300">
                   {sub.message}
                 </p>
 
                 {sub.repReply && !isEditing ? (
-                  <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-slate-800">
-                    <div className="font-extrabold text-emerald-900">
+                  <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-slate-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-slate-100">
+                    <div className="font-extrabold text-emerald-900 dark:text-emerald-300">
                       <CheckCircle2 className="mr-1 inline h-3.5 w-3.5" />
                       Replied by {sub.repliedByName || "Rep"}
                     </div>
@@ -290,9 +289,9 @@ export function OpenDeskInbox({
                 ) : null}
 
                 {isEditing ? (
-                  <div className="mt-3 space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <div className="mt-3 space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950">
                     <div>
-                      <label className="block text-xs font-bold text-slate-700">
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                         Your Official Reply
                       </label>
                       <textarea
@@ -300,26 +299,24 @@ export function OpenDeskInbox({
                         value={replyDraft}
                         onChange={(e) => setReplyDraft(e.target.value)}
                         placeholder="Write a clear, helpful reply. The student can read this privately with their tracking code..."
-                        className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                        className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-amber-400"
                       />
                     </div>
 
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div>
-                        <label className="block text-xs font-bold text-slate-700">
+                        <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-300">
                           Status
                         </label>
-                        <select
+                        <CustomSelect
                           value={statusDraft}
-                          onChange={(e) =>
-                            setStatusDraft(e.target.value as OpenDeskStatus)
-                          }
-                          className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold"
-                        >
-                          <option value="in_review">In Review</option>
-                          <option value="replied">Answered / Replied</option>
-                          <option value="resolved">Resolved</option>
-                        </select>
+                          onChange={(v) => setStatusDraft(v as OpenDeskStatus)}
+                          options={[
+                            { value: "in_review", label: "In Review" },
+                            { value: "replied", label: "Answered / Replied" },
+                            { value: "resolved", label: "Resolved" },
+                          ]}
+                        />
                       </div>
 
                       <div className="flex flex-col justify-center gap-2 pt-2">
@@ -344,7 +341,7 @@ export function OpenDeskInbox({
                       <button
                         type="button"
                         onClick={() => setActiveId(null)}
-                        className="flex-1 rounded-xl border border-slate-300 bg-white py-2 text-xs font-bold text-slate-700"
+                        className="flex-1 rounded-xl border border-slate-300 bg-white py-2 text-xs font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
                       >
                         Cancel
                       </button>
@@ -352,23 +349,23 @@ export function OpenDeskInbox({
                         type="button"
                         disabled={saving}
                         onClick={() => handleSaveModeration(sub.id)}
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 py-2 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50"
+                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-slate-900 py-2 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300"
                       >
                         {saving ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-400" />
+                          <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-400 dark:text-slate-950" />
                         ) : (
-                          <Send className="h-3.5 w-3.5 text-amber-400" />
+                          <Send className="h-3.5 w-3.5 text-amber-400 dark:text-slate-950" />
                         )}
                         {saving ? "Saving..." : "Save Reply"}
                       </button>
                     </div>
                   </div>
                 ) : (
-                  <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5">
+                  <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5 dark:border-slate-800">
                     <button
                       type="button"
                       onClick={() => openReplyBox(sub)}
-                      className="rounded-xl bg-slate-900 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-slate-800"
+                      className="rounded-xl bg-slate-900 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-slate-800 dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300"
                     >
                       {sub.repReply ? "Edit Reply / Publish" : "Reply / Moderate"}
                     </button>
@@ -380,7 +377,7 @@ export function OpenDeskInbox({
                       className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
                         confirmDeleteId === sub.id
                           ? "bg-rose-600 text-white"
-                          : "text-rose-600 hover:bg-rose-50"
+                          : "text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/15"
                       }`}
                     >
                       {deletingId === sub.id ? (

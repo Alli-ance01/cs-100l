@@ -1,12 +1,12 @@
 {
-  "name": "CS 100L Tracker — University of Ibadan",
-  "short_name": "CS 100L",
-  "description": "Real-time lecture timetable, venue tracker, and instant class rep alerts for University of Ibadan Computer Science 100L.",
+  "name": "CSDesk — UI Computer Science (2K31)",
+  "short_name": "CSDesk",
+  "description": "Real-time virtual & campus schedule, tasks, announcements, and anonymous OpenDesk for University of Ibadan Computer Science (Class of 2K31).",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#0f172a",
+  "background_color": "#090d16",
+  "theme_color": "#090d16",
   "orientation": "portrait-primary",
   "icons": [
     {

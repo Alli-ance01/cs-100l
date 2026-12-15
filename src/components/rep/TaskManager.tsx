@@ -1,8 +1,11 @@
 "use client";
 
 import { CheckSquare, ExternalLink, Loader2, Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useToast } from "@/components/ToastProvider";
+import { CustomDatePicker } from "@/components/ui/CustomDatePicker";
+import { CustomSelect } from "@/components/ui/CustomSelect";
+import { CustomTimePicker } from "@/components/ui/CustomTimePicker";
 import { Toggle } from "@/components/ui/Toggle";
 import { getFriendlyErrorMessage } from "@/lib/errors";
 import { formatHumanDate, formatTime12h, getLagosTodayISO } from "@/lib/time";
@@ -18,6 +21,9 @@ interface TaskManagerProps {
     whatsappText: string;
   }) => void;
 }
+
+const INPUT_CLS =
+  "w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-amber-400";
 
 export function TaskManager({
   getIdToken,
@@ -41,11 +47,16 @@ export function TaskManager({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState("");
 
+  const courseOptions = useMemo(
+    () => courses.map((c) => ({ value: c.id, label: c.code, sublabel: c.title })),
+    [courses]
+  );
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const effectiveCourse = courseId || courses[0]?.id;
     if (!effectiveCourse) {
-      setErrorMsg("Add or load courses in Setup first.");
+      setErrorMsg("Add courses in Setup first.");
       return;
     }
 
@@ -128,38 +139,33 @@ export function TaskManager({
     <div className="space-y-5">
       <form
         onSubmit={handleSubmit}
-        className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
+        className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900"
       >
         <div className="flex items-center gap-2">
-          <CheckSquare className="h-4 w-4 text-amber-600" />
-          <h3 className="text-sm font-extrabold text-slate-900">
+          <CheckSquare className="h-4 w-4 text-amber-500" />
+          <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
             Post Assignment / LMS Discussion / Activity
           </h3>
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
-          <select
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <CustomSelect
             value={courseId || courses[0]?.id || ""}
-            onChange={(e) => setCourseId(e.target.value)}
-            className="rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold"
-          >
-            {courses.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.code}
-              </option>
-            ))}
-          </select>
+            onChange={setCourseId}
+            options={courseOptions}
+            placeholder="Select course"
+          />
 
-          <select
+          <CustomSelect
             value={kind}
-            onChange={(e) => setKind(e.target.value as TaskKind)}
-            className="rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold"
-          >
-            <option value="assignment">Assignment</option>
-            <option value="lms_discussion">LMS Discussion</option>
-            <option value="activity">Class Activity</option>
-            <option value="quiz">Quiz / Test</option>
-          </select>
+            onChange={(v) => setKind(v as TaskKind)}
+            options={[
+              { value: "assignment", label: "Assignment" },
+              { value: "lms_discussion", label: "LMS Discussion" },
+              { value: "activity", label: "Class Activity" },
+              { value: "quiz", label: "Quiz / Test" },
+            ]}
+          />
         </div>
 
         <input
@@ -167,30 +173,22 @@ export function TaskManager({
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="Title (e.g. Week 2 LMS Forum: History of Computing)"
-          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+          className={INPUT_CLS}
           required
         />
 
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <div>
-            <label className="block text-[11px] font-bold text-slate-500">Due Date</label>
-            <input
-              type="date"
-              value={dueDate}
-              onChange={(e) => setDueDate(e.target.value)}
-              className="mt-0.5 w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm"
-              required
-            />
+            <label className="mb-1 block text-[11px] font-bold text-slate-500 dark:text-slate-400">
+              Due Date
+            </label>
+            <CustomDatePicker value={dueDate} onChange={setDueDate} />
           </div>
           <div>
-            <label className="block text-[11px] font-bold text-slate-500">Due Time (WAT)</label>
-            <input
-              type="time"
-              value={dueTime}
-              onChange={(e) => setDueTime(e.target.value)}
-              className="mt-0.5 w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm"
-              required
-            />
+            <label className="mb-1 block text-[11px] font-bold text-slate-500 dark:text-slate-400">
+              Due Time (WAT)
+            </label>
+            <CustomTimePicker value={dueTime} onChange={setDueTime} />
           </div>
         </div>
 
@@ -199,7 +197,7 @@ export function TaskManager({
           value={instructions}
           onChange={(e) => setInstructions(e.target.value)}
           placeholder="Instructions, format, or submission details..."
-          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+          className={INPUT_CLS}
           required
         />
 
@@ -209,14 +207,14 @@ export function TaskManager({
             value={linkUrl}
             onChange={(e) => setLinkUrl(e.target.value)}
             placeholder="UI LMS / Form URL (optional)"
-            className="rounded-xl border border-slate-300 px-3 py-2 text-sm sm:col-span-2"
+            className={`${INPUT_CLS} sm:col-span-2`}
           />
           <input
             type="text"
             value={linkLabel}
             onChange={(e) => setLinkLabel(e.target.value)}
             placeholder="Button label (e.g. Open LMS)"
-            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            className={INPUT_CLS}
           />
         </div>
 
@@ -229,7 +227,7 @@ export function TaskManager({
           <button
             type="submit"
             disabled={busy || courses.length === 0}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300"
           >
             {busy ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -241,7 +239,7 @@ export function TaskManager({
         </div>
 
         {errorMsg ? (
-          <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+          <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">
             {errorMsg}
           </p>
         ) : null}
@@ -249,27 +247,29 @@ export function TaskManager({
 
       {/* Active Tasks List */}
       <div className="space-y-2">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
           Posted Tasks &amp; Activities ({tasks.length})
         </h3>
         {tasks.length === 0 ? (
-          <div className="rounded-xl border border-slate-200 bg-white p-4 text-center text-xs text-slate-500">
+          <div className="rounded-xl border border-slate-200 bg-white p-4 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
             No tasks posted yet.
           </div>
         ) : (
           tasks.map((t) => (
             <div
               key={t.id}
-              className="flex items-start justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-3"
+              className="flex items-start justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-3 dark:border-slate-800 dark:bg-slate-900"
             >
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                  <span className="rounded bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-400">
+                  <span className="rounded bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-400 dark:bg-slate-800">
                     {t.courseCode}
                   </span>
-                  <span className="font-bold text-slate-900">{t.title}</span>
+                  <span className="font-bold text-slate-900 dark:text-white">
+                    {t.title}
+                  </span>
                 </div>
-                <div className="mt-1 font-mono text-[11px] text-slate-500">
+                <div className="mt-1 font-mono text-[11px] text-slate-500 dark:text-slate-400">
                   Due {formatHumanDate(t.dueDate)} · {formatTime12h(t.dueTime)} WAT
                 </div>
                 {t.linkUrl ? (
@@ -277,7 +277,7 @@ export function TaskManager({
                     href={t.linkUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-sky-700 underline"
+                    className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-sky-700 underline dark:text-sky-400"
                   >
                     {t.linkLabel || t.linkUrl} <ExternalLink className="h-3 w-3" />
                   </a>
@@ -291,7 +291,7 @@ export function TaskManager({
                 className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-bold transition ${
                   confirmDeleteId === t.id
                     ? "bg-rose-600 text-white"
-                    : "text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                    : "text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
                 }`}
                 aria-label="Delete task"
               >

@@ -27,24 +27,24 @@ export function NowNextCard({
 }: NowNextCardProps) {
   if (result.kind === "empty") {
     return (
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
+          <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
             Today&apos;s Status
           </span>
-          <span className="font-mono text-xs font-semibold text-slate-400 tabular-nums">
+          <span className="font-mono text-xs font-semibold text-slate-400 tabular-nums dark:text-slate-500">
             {clockLabel} WAT
           </span>
         </div>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm font-bold text-slate-800">
+          <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
             No lectures scheduled for today.
           </p>
           {onPreviewTomorrow ? (
             <button
               type="button"
               onClick={onPreviewTomorrow}
-              className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-800"
+              className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-800 dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300"
             >
               Preview Next Day <ArrowRight className="h-3.5 w-3.5" />
             </button>
@@ -56,24 +56,24 @@ export function NowNextCard({
 
   if (result.kind === "done" || !result.session) {
     return (
-      <div className="rounded-2xl border border-emerald-200 bg-white p-4 shadow-xs">
+      <div className="rounded-2xl border border-emerald-200 bg-white p-4 shadow-xs dark:border-emerald-500/30 dark:bg-slate-900">
         <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wide text-emerald-800">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wide text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300">
             All Done for Today
           </span>
-          <span className="font-mono text-xs font-semibold text-slate-400 tabular-nums">
+          <span className="font-mono text-xs font-semibold text-slate-400 tabular-nums dark:text-slate-500">
             {clockLabel} WAT
           </span>
         </div>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm font-semibold text-slate-700">
+          <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
             All scheduled classes for today have wrapped up.
           </p>
           {onPreviewTomorrow ? (
             <button
               type="button"
               onClick={onPreviewTomorrow}
-              className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-800"
+              className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-800 dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300"
             >
               Check Next Day <ArrowRight className="h-3.5 w-3.5" />
             </button>
@@ -97,7 +97,7 @@ export function NowNextCard({
   }
 
   return (
-    <div className="rounded-2xl border-2 border-slate-900 bg-slate-900 p-4 text-white shadow-sm">
+    <div className="rounded-2xl border-2 border-slate-900 bg-[#090D16] p-4 text-white shadow-sm dark:border-slate-700">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span
           className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wide ${
@@ -118,7 +118,7 @@ export function NowNextCard({
       </div>
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <h2 className="text-lg font-extrabold leading-tight tracking-tight">
             {s.courseCode}
             <span className="ml-2 text-sm font-medium text-slate-300">

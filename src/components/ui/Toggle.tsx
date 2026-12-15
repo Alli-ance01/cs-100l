@@ -35,10 +35,14 @@ export function Toggle({
       <span
         className={`relative inline-flex shrink-0 items-center rounded-full transition-colors ${
           isSmall ? "h-5 w-9" : "h-6 w-11"
-        } ${checked ? "bg-slate-900" : "bg-slate-300"}`}
+        } ${
+          checked
+            ? "bg-slate-900 dark:bg-amber-400"
+            : "bg-slate-300 dark:bg-slate-700"
+        }`}
       >
         <span
-          className={`inline-flex items-center justify-center rounded-full bg-white shadow-xs transition-transform ${
+          className={`inline-flex items-center justify-center rounded-full bg-white shadow-xs transition-transform dark:bg-slate-950 ${
             isSmall ? "h-4 w-4" : "h-5 w-5"
           } ${
             checked
@@ -49,16 +53,18 @@ export function Toggle({
           }`}
         >
           {loading ? (
-            <Loader2 className="h-2.5 w-2.5 animate-spin text-slate-700" />
+            <Loader2 className="h-2.5 w-2.5 animate-spin text-slate-700 dark:text-amber-400" />
           ) : null}
         </span>
       </span>
 
       {label ? (
         <span className="min-w-0">
-          <span className="block text-xs font-bold text-slate-800">{label}</span>
+          <span className="block text-xs font-bold text-slate-800 dark:text-slate-200">
+            {label}
+          </span>
           {description ? (
-            <span className="block text-[11px] font-medium text-slate-500">
+            <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400">
               {description}
             </span>
           ) : null}

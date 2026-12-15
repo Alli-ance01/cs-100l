@@ -2,8 +2,10 @@
 
 import { deleteDoc, doc, setDoc } from "firebase/firestore";
 import { Loader2, Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useToast } from "@/components/ToastProvider";
+import { CustomSelect } from "@/components/ui/CustomSelect";
+import { CustomTimePicker } from "@/components/ui/CustomTimePicker";
 import { Toggle } from "@/components/ui/Toggle";
 import { getFriendlyErrorMessage } from "@/lib/errors";
 import { getFirebaseClient } from "@/lib/firebase-client";
@@ -24,6 +26,9 @@ interface TimetableManagerProps {
   slots: ScheduleSlot[];
 }
 
+const INPUT_CLS =
+  "w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-amber-400";
+
 export function TimetableManager({ courses, venues, slots }: TimetableManagerProps) {
   const toast = useToast();
   const [code, setCode] = useState("");
@@ -34,7 +39,7 @@ export function TimetableManager({ courses, venues, slots }: TimetableManagerPro
   const [savingSlot, setSavingSlot] = useState(false);
   const [confirmDeleteKey, setConfirmDeleteKey] = useState<string | null>(null);
 
-  const [slotDay, setSlotDay] = useState(1);
+  const [slotDay, setSlotDay] = useState("1");
   const [slotCourseId, setSlotCourseId] = useState(courses[0]?.id || "");
   const [slotVenueId, setSlotVenueId] = useState(venues[0]?.id || "");
   const [slotStart, setSlotStart] = useState("08:00");
@@ -44,6 +49,27 @@ export function TimetableManager({ courses, venues, slots }: TimetableManagerPro
   const [slotPlatform, setSlotPlatform] = useState<VirtualPlatform>("zoom");
   const [slotMeetingUrl, setSlotMeetingUrl] = useState("");
   const [slotMeetingCode, setSlotMeetingCode] = useState("");
+
+  const dayOptions = useMemo(
+    () => [1, 2, 3, 4, 5, 6].map((d) => ({ value: String(d), label: DAY_NAMES[d] })),
+    []
+  );
+  const courseOptions = useMemo(
+    () => courses.map((c) => ({ value: c.id, label: c.code, sublabel: c.title })),
+    [courses]
+  );
+  const platformOptions = useMemo(
+    () =>
+      (Object.keys(PLATFORM_LABELS) as VirtualPlatform[]).map((p) => ({
+        value: p,
+        label: PLATFORM_LABELS[p],
+      })),
+    []
+  );
+  const venueOptions = useMemo(
+    () => venues.map((v) => ({ value: v.id, label: v.shortCode, sublabel: v.name })),
+    [venues]
+  );
 
   const handleAddCourse = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -82,9 +108,10 @@ export function TimetableManager({ courses, venues, slots }: TimetableManagerPro
 
     setSavingSlot(true);
     try {
-      const id = `d${slotDay}-${effectiveCourse}-${slotStart.replace(":", "")}`;
+      const dayNum = Number(slotDay);
+      const id = `d${dayNum}-${effectiveCourse}-${slotStart.replace(":", "")}`;
       await setDoc(doc(client.db, "scheduleSlots", id), {
-        dayOfWeek: slotDay,
+        dayOfWeek: dayNum,
         startTime: slotStart,
         endTime: slotEnd,
         courseId: effectiveCourse,
@@ -152,6 +179,7 @@ export function TimetableManager({ courses, venues, slots }: TimetableManagerPro
     setTitle(c.title);
     setLecturer(c.lecturer);
     setIsElective(c.isElective);
+    toast.info(`Loaded ${c.code} into editor above.`);
   };
 
   const courseMap = new Map(courses.map((c) => [c.id, c]));
@@ -162,16 +190,18 @@ export function TimetableManager({ courses, venues, slots }: TimetableManagerPro
       {/* Add Course */}
       <form
         onSubmit={handleAddCourse}
-        className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4"
+        className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
       >
-        <h3 className="text-sm font-extrabold text-slate-900">Add / Update Course</h3>
+        <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+          Add / Update Course
+        </h3>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           <input
             type="text"
             value={code}
             onChange={(e) => setCode(e.target.value)}
             placeholder="Code (e.g. CSC 103)"
-            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            className={INPUT_CLS}
             required
           />
           <input
@@ -179,7 +209,7 @@ export function TimetableManager({ courses, venues, slots }: TimetableManagerPro
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Course Title"
-            className="rounded-xl border border-slate-300 px-3 py-2 text-sm sm:col-span-2"
+            className={`${INPUT_CLS} sm:col-span-2`}
             required
           />
         </div>
@@ -189,7 +219,7 @@ export function TimetableManager({ courses, venues, slots }: TimetableManagerPro
             value={lecturer}
             onChange={(e) => setLecturer(e.target.value)}
             placeholder="Lecturer name (optional)"
-            className="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            className={`${INPUT_CLS} flex-1`}
           />
           <Toggle
             size="sm"
@@ -200,7 +230,7 @@ export function TimetableManager({ courses, venues, slots }: TimetableManagerPro
           <button
             type="submit"
             disabled={savingCourse}
-            className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white disabled:opacity-50"
+            className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white disabled:opacity-50 dark:bg-amber-400 dark:text-slate-950"
           >
             {savingCourse ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -215,18 +245,20 @@ export function TimetableManager({ courses, venues, slots }: TimetableManagerPro
       {/* Add Weekly Slot */}
       <form
         onSubmit={handleAddSlot}
-        className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4"
+        className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
       >
         <div className="flex items-center justify-between gap-2">
-          <h3 className="text-sm font-extrabold text-slate-900">
+          <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
             Add Weekly Lecture Slot
           </h3>
-          <div className="flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-bold">
+          <div className="flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-bold dark:bg-slate-950">
             <button
               type="button"
               onClick={() => setSlotMode("virtual")}
               className={`rounded-md px-2.5 py-1 ${
-                slotMode === "virtual" ? "bg-slate-900 text-white" : "text-slate-600"
+                slotMode === "virtual"
+                  ? "bg-slate-900 text-white dark:bg-amber-400 dark:text-slate-950"
+                  : "text-slate-600 dark:text-slate-400"
               }`}
             >
               Virtual
@@ -235,85 +267,49 @@ export function TimetableManager({ courses, venues, slots }: TimetableManagerPro
               type="button"
               onClick={() => setSlotMode("physical")}
               className={`rounded-md px-2.5 py-1 ${
-                slotMode === "physical" ? "bg-slate-900 text-white" : "text-slate-600"
+                slotMode === "physical"
+                  ? "bg-slate-900 text-white dark:bg-amber-400 dark:text-slate-950"
+                  : "text-slate-600 dark:text-slate-400"
               }`}
             >
               Physical
             </button>
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          <select
-            value={slotDay}
-            onChange={(e) => setSlotDay(Number(e.target.value))}
-            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-          >
-            {[1, 2, 3, 4, 5, 6].map((d) => (
-              <option key={d} value={d}>
-                {DAY_NAMES[d]}
-              </option>
-            ))}
-          </select>
 
-          <select
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <CustomSelect value={slotDay} onChange={setSlotDay} options={dayOptions} />
+          <CustomSelect
             value={slotCourseId || courses[0]?.id || ""}
-            onChange={(e) => setSlotCourseId(e.target.value)}
-            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-          >
-            {courses.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.code}
-              </option>
-            ))}
-          </select>
-
-          <select
+            onChange={setSlotCourseId}
+            options={courseOptions}
+            placeholder="Select course"
+          />
+          <CustomSelect
             value={slotType}
-            onChange={(e) => setSlotType(e.target.value as SessionType)}
-            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-          >
-            <option value="lecture">Lecture</option>
-            <option value="practical">Practical</option>
-            <option value="tutorial">Tutorial</option>
-          </select>
-
-          <input
-            type="time"
-            value={slotStart}
-            onChange={(e) => setSlotStart(e.target.value)}
-            className="rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm"
+            onChange={(v) => setSlotType(v as SessionType)}
+            options={[
+              { value: "lecture", label: "Lecture" },
+              { value: "practical", label: "Practical" },
+              { value: "tutorial", label: "Tutorial" },
+            ]}
           />
-          <input
-            type="time"
-            value={slotEnd}
-            onChange={(e) => setSlotEnd(e.target.value)}
-            className="rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm"
-          />
+          <CustomTimePicker value={slotStart} onChange={setSlotStart} />
+          <CustomTimePicker value={slotEnd} onChange={setSlotEnd} />
 
           {slotMode === "virtual" ? (
-            <select
+            <CustomSelect
               value={slotPlatform}
-              onChange={(e) => setSlotPlatform(e.target.value as VirtualPlatform)}
-              className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-            >
-              {(Object.keys(PLATFORM_LABELS) as VirtualPlatform[]).map((p) => (
-                <option key={p} value={p}>
-                  {PLATFORM_LABELS[p]}
-                </option>
-              ))}
-            </select>
+              onChange={(v) => setSlotPlatform(v as VirtualPlatform)}
+              options={platformOptions}
+            />
           ) : (
-            <select
+            <CustomSelect
               value={slotVenueId || venues[0]?.id || ""}
-              onChange={(e) => setSlotVenueId(e.target.value)}
-              className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-            >
-              {venues.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.shortCode}
-                </option>
-              ))}
-            </select>
+              onChange={setSlotVenueId}
+              options={venueOptions}
+              placeholder="Select venue"
+            />
           )}
         </div>
 
@@ -324,14 +320,14 @@ export function TimetableManager({ courses, venues, slots }: TimetableManagerPro
               value={slotMeetingUrl}
               onChange={(e) => setSlotMeetingUrl(e.target.value)}
               placeholder="Recurring Zoom / LMS URL (optional)"
-              className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              className={INPUT_CLS}
             />
             <input
               type="text"
               value={slotMeetingCode}
               onChange={(e) => setSlotMeetingCode(e.target.value)}
               placeholder="Meeting ID / Passcode (optional)"
-              className="rounded-xl border border-slate-300 px-3 py-2 font-mono text-xs"
+              className={`${INPUT_CLS} font-mono text-xs`}
             />
           </div>
         ) : null}
@@ -339,7 +335,7 @@ export function TimetableManager({ courses, venues, slots }: TimetableManagerPro
         <button
           type="submit"
           disabled={savingSlot || courses.length === 0}
-          className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+          className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white disabled:opacity-50 dark:bg-amber-400 dark:text-slate-950"
         >
           {savingSlot ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -352,29 +348,31 @@ export function TimetableManager({ courses, venues, slots }: TimetableManagerPro
 
       {/* Existing Courses */}
       <div className="space-y-2">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
           Courses ({courses.length}) — tap to edit
         </h3>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           {courses.map((c) => (
             <div
               key={c.id}
-              className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs"
+              className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-900"
             >
               <button
                 type="button"
                 onClick={() => loadCourseForEdit(c)}
                 className="min-w-0 flex-1 text-left"
               >
-                <div className="font-extrabold text-slate-900">
+                <div className="font-extrabold text-slate-900 dark:text-white">
                   {c.code}{" "}
                   {c.isElective ? (
-                    <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                    <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900 dark:bg-amber-400/20 dark:text-amber-300">
                       Elective
                     </span>
                   ) : null}
                 </div>
-                <div className="truncate text-slate-500">{c.title}</div>
+                <div className="truncate text-slate-500 dark:text-slate-400">
+                  {c.title}
+                </div>
               </button>
               <button
                 type="button"
@@ -382,7 +380,7 @@ export function TimetableManager({ courses, venues, slots }: TimetableManagerPro
                 className={`ml-2 inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-bold ${
                   confirmDeleteKey === `course_${c.id}`
                     ? "bg-rose-600 text-white"
-                    : "text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                    : "text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
                 }`}
                 aria-label={`Delete ${c.code}`}
               >
@@ -396,7 +394,7 @@ export function TimetableManager({ courses, venues, slots }: TimetableManagerPro
 
       {/* Existing Slots */}
       <div className="space-y-2">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
           Active Weekly Slots ({slots.length})
         </h3>
         {slots
@@ -405,18 +403,18 @@ export function TimetableManager({ courses, venues, slots }: TimetableManagerPro
           .map((slot) => (
             <div
               key={slot.id}
-              className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs"
+              className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs dark:border-slate-800 dark:bg-slate-900"
             >
-              <div>
-                <span className="font-bold text-slate-900">
+              <div className="min-w-0 text-slate-600 dark:text-slate-300">
+                <span className="font-bold text-slate-900 dark:text-white">
                   {DAY_NAMES[slot.dayOfWeek]}
                 </span>{" "}
                 ·{" "}
-                <span className="font-mono text-slate-600">
+                <span className="font-mono text-slate-600 dark:text-slate-400">
                   {formatTime12h(slot.startTime)}–{formatTime12h(slot.endTime)}
                 </span>{" "}
                 ·{" "}
-                <strong className="text-slate-900">
+                <strong className="text-slate-900 dark:text-amber-300">
                   {courseMap.get(slot.courseId)?.code || slot.courseId}
                 </strong>{" "}
                 @{" "}
@@ -428,10 +426,10 @@ export function TimetableManager({ courses, venues, slots }: TimetableManagerPro
               <button
                 type="button"
                 onClick={() => handleDeleteSlot(slot.id)}
-                className={`inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-bold ${
+                className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-bold ${
                   confirmDeleteKey === `slot_${slot.id}`
                     ? "bg-rose-600 text-white"
-                    : "text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                    : "text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
                 }`}
                 aria-label="Delete slot"
               >
