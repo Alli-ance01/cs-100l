@@ -1,6 +1,7 @@
 "use client";
 
-import { ArrowRight, Clock, MapPin } from "lucide-react";
+import { ArrowRight, Clock, ExternalLink, MapPin, Video } from "lucide-react";
+import { getPlatformLabel } from "@/lib/platforms";
 import {
   formatDurationMinutes,
   formatTime12h,
@@ -85,6 +86,7 @@ export function NowNextCard({
   const s = result.session;
   const venueLabel = s.customVenueName || s.venue?.name || "Venue TBA";
   const isOngoing = result.kind === "ongoing";
+  const isVirtual = s.deliveryMode === "virtual" || Boolean(s.meetingUrl);
 
   let progressPct = 0;
   if (isOngoing) {
@@ -123,17 +125,33 @@ export function NowNextCard({
               {s.impromptuTitle || s.courseTitle}
             </span>
           </h2>
-          <p className="mt-0.5 text-xs text-slate-400">{s.lecturer}</p>
+          <p className="mt-0.5 text-xs text-slate-400">
+            {s.lecturer}
+            {isVirtual ? ` · ${getPlatformLabel(s.platform)}` : ""}
+          </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => onSelectVenue(s.venue, s.customVenueName)}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-white/15 px-3 py-2 text-xs font-extrabold text-amber-300 transition hover:bg-white/25"
-        >
-          <MapPin className="h-3.5 w-3.5" />
-          {s.venue?.shortCode || venueLabel}
-        </button>
+        {s.meetingUrl ? (
+          <a
+            href={s.meetingUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-sky-400 px-3.5 py-2 text-xs font-extrabold text-slate-950 transition hover:bg-sky-300"
+          >
+            <Video className="h-3.5 w-3.5" />
+            Join {getPlatformLabel(s.platform)}
+            <ExternalLink className="h-3 w-3" />
+          </a>
+        ) : (
+          <button
+            type="button"
+            onClick={() => onSelectVenue(s.venue, s.customVenueName)}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-white/15 px-3 py-2 text-xs font-extrabold text-amber-300 transition hover:bg-white/25"
+          >
+            <MapPin className="h-3.5 w-3.5" />
+            {isVirtual ? getPlatformLabel(s.platform) : s.venue?.shortCode || venueLabel}
+          </button>
+        )}
       </div>
 
       {isOngoing ? (
@@ -145,8 +163,14 @@ export function NowNextCard({
         </div>
       ) : null}
 
-      {s.status !== "normal" ? (
-        <div className="mt-3 rounded-xl bg-white/10 px-3 py-2 text-xs font-semibold text-amber-200">
+      {s.meetingCode ? (
+        <div className="mt-2.5 rounded-xl bg-white/10 px-3 py-1.5 font-mono text-xs font-semibold text-sky-200">
+          ID / Passcode: {s.meetingCode}
+        </div>
+      ) : null}
+
+      {s.status !== "normal" && s.status !== "virtual_link" ? (
+        <div className="mt-2.5 rounded-xl bg-white/10 px-3 py-2 text-xs font-semibold text-amber-200">
           {s.status === "venue_changed" && `Venue changed → ${venueLabel}`}
           {s.status === "cancelled" && "Class cancelled for today"}
           {s.status === "delayed" &&

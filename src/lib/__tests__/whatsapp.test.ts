@@ -26,6 +26,25 @@ describe("WhatsApp alert formatter", () => {
     expect(buildWhatsAppShareUrl(msg)).toContain("https://wa.me/?text=");
   });
 
+  it("formats a virtual class link alert with platform and passcode", () => {
+    const msg = formatWhatsAppAlert({
+      type: "virtual_link",
+      courseCode: "CSC 101",
+      dateISO: "2026-12-14",
+      startTime: "08:00",
+      endTime: "10:00",
+      platform: "zoom",
+      meetingUrl: "https://zoom.us/j/84219021234",
+      meetingCode: "Pass: csc101",
+      repName: "Tunde",
+    });
+
+    expect(msg).toContain("💻 *VIRTUAL CLASS LINK* — *CSC 101*");
+    expect(msg).toContain("Platform: *Zoom*");
+    expect(msg).toContain("Join Link: https://zoom.us/j/84219021234");
+    expect(msg).toContain("ID / Passcode: Pass: csc101");
+  });
+
   it("formats a cancelled class alert", () => {
     const msg = formatWhatsAppAlert({
       type: "cancelled",

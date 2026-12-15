@@ -125,6 +125,40 @@ export function getLagosClock12h(now: Date = new Date()): string {
   }).format(now);
 }
 
+/**
+ * Computes a concise deadline label in WAT (Africa/Lagos, UTC+1) for tasks/assignments.
+ */
+export function getTaskDueState(
+  dueDate: string,
+  dueTime: string = "23:59",
+  now: Date = new Date()
+): { overdue: boolean; urgent: boolean; label: string } {
+  // Parse WAT (UTC+01:00) deadline unambiguously
+  const dueMs = new Date(`${dueDate}T${dueTime}:00+01:00`).getTime();
+  if (Number.isNaN(dueMs)) {
+    return { overdue: false, urgent: false, label: formatHumanDate(dueDate) };
+  }
+  const diffMin = Math.round((dueMs - now.getTime()) / 60_000);
+  if (diffMin < 0) {
+    return { overdue: true, urgent: false, label: "Past due" };
+  }
+  if (diffMin < 60) {
+    return { overdue: false, urgent: true, label: `Due in ${Math.max(1, diffMin)}m` };
+  }
+  if (diffMin < 24 * 60) {
+    return {
+      overdue: false,
+      urgent: true,
+      label: `Due in ${formatDurationMinutes(diffMin)}`,
+    };
+  }
+  const days = Math.ceil(diffMin / (24 * 60));
+  if (days === 1) {
+    return { overdue: false, urgent: true, label: "Due tomorrow" };
+  }
+  return { overdue: false, urgent: days <= 2, label: `Due in ${days} days` };
+}
+
 export function formatHumanDate(dateISO: string): string {
   const [y, m, d] = dateISO.split("-").map(Number);
   const dt = new Date(Date.UTC(y, (m || 1) - 1, d || 1));
@@ -183,6 +217,15 @@ export function resolveMergedDaySchedule(params: {
       const startTime = override?.newStartTime || slot.startTime;
       const endTime = override?.newEndTime || slot.endTime;
 
+      const meetingUrl = override?.meetingUrl || slot.meetingUrl;
+      const meetingCode = override?.meetingCode || slot.meetingCode;
+      const platform = override?.platform || slot.platform;
+      const deliveryMode =
+        override?.deliveryMode ||
+        (override?.status === "virtual_link" || meetingUrl
+          ? "virtual"
+          : slot.deliveryMode || "physical");
+
       return {
         key: slot.id,
         source: "slot",
@@ -193,6 +236,10 @@ export function resolveMergedDaySchedule(params: {
         courseTitle: course?.title ?? "Course",
         isElective: course?.isElective ?? false,
         sessionType: slot.type,
+        deliveryMode,
+        platform,
+        meetingUrl,
+        meetingCode,
         startTime,
         endTime,
         originalStartTime: slot.startTime,
@@ -214,6 +261,8 @@ export function resolveMergedDaySchedule(params: {
     .map((item) => {
       const course = courseMap.get(item.courseId);
       const resolvedVenue = item.venueId ? (venueMap.get(item.venueId) ?? null) : null;
+      const deliveryMode =
+        item.deliveryMode || (item.meetingUrl ? "virtual" : "physical");
 
       return {
         key: `impromptu_${item.id}`,
@@ -225,6 +274,10 @@ export function resolveMergedDaySchedule(params: {
         courseTitle: course?.title ?? "Special Session",
         isElective: course?.isElective ?? false,
         sessionType: item.kind,
+        deliveryMode,
+        platform: item.platform,
+        meetingUrl: item.meetingUrl,
+        meetingCode: item.meetingCode,
         startTime: item.startTime,
         endTime: item.endTime,
         originalStartTime: item.startTime,

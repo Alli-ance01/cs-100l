@@ -29,6 +29,14 @@ export interface Venue {
 }
 
 export type SessionType = "lecture" | "practical" | "tutorial";
+export type DeliveryMode = "virtual" | "physical";
+export type VirtualPlatform =
+  | "zoom"
+  | "google_meet"
+  | "ui_lms"
+  | "telegram"
+  | "teams"
+  | "other";
 
 export interface ScheduleSlot {
   id: string;
@@ -38,6 +46,10 @@ export interface ScheduleSlot {
   courseId: string;
   type: SessionType;
   defaultVenueId: string;
+  deliveryMode?: DeliveryMode;
+  platform?: VirtualPlatform;
+  meetingUrl?: string;
+  meetingCode?: string;
   lecturer: string;
   active: boolean;
 }
@@ -45,6 +57,7 @@ export interface ScheduleSlot {
 export type OverrideStatus =
   | "normal"
   | "venue_changed"
+  | "virtual_link"
   | "cancelled"
   | "delayed"
   | "lecturer_in_class";
@@ -57,6 +70,10 @@ export interface DayOverride {
   status: OverrideStatus;
   newVenueId?: string;
   customVenueName?: string;
+  deliveryMode?: DeliveryMode;
+  platform?: VirtualPlatform;
+  meetingUrl?: string;
+  meetingCode?: string;
   newStartTime?: string;
   newEndTime?: string;
   reason?: string;
@@ -76,6 +93,10 @@ export interface ImpromptuSession {
   kind: ImpromptuKind;
   startTime: string; // HH:MM
   endTime: string; // HH:MM
+  deliveryMode?: DeliveryMode;
+  platform?: VirtualPlatform;
+  meetingUrl?: string;
+  meetingCode?: string;
   venueId?: string;
   customVenueName?: string;
   note?: string;
@@ -87,11 +108,14 @@ export interface ImpromptuSession {
 
 export type AlertType =
   | "venue_changed"
+  | "virtual_link"
   | "cancelled"
   | "delayed"
   | "lecturer_in_class"
   | "impromptu"
   | "reverted"
+  | "task"
+  | "opendesk"
   | "general";
 
 export interface AlertItem {
@@ -102,6 +126,9 @@ export interface AlertItem {
   type: AlertType;
   headline: string;
   details: string;
+  pinned?: boolean;
+  linkUrl?: string;
+  linkLabel?: string;
   venueName?: string;
   venueLandmark?: string;
   mapsUrl?: string;
@@ -111,6 +138,66 @@ export interface AlertItem {
   createdByRole: RepRole;
   createdAt: string;
   pushSentCount: number;
+}
+
+export type TaskKind = "assignment" | "lms_discussion" | "activity" | "quiz";
+
+export interface CourseTask {
+  id: string;
+  courseId: string;
+  courseCode: string;
+  title: string;
+  kind: TaskKind;
+  dueDate: string; // YYYY-MM-DD in Africa/Lagos
+  dueTime: string; // HH:MM
+  linkUrl?: string;
+  linkLabel?: string;
+  instructions: string;
+  pinned?: boolean;
+  createdByUid: string;
+  createdByName: string;
+  createdAt: string;
+}
+
+export type OpenDeskCategory =
+  | "academics"
+  | "lms_portal"
+  | "welfare"
+  | "suggestion"
+  | "urgent";
+
+export type OpenDeskStatus = "new" | "in_review" | "replied" | "resolved";
+
+export interface OpenDeskSubmission {
+  id: string;
+  trackingCode: string; // e.g. OD-4829
+  category: OpenDeskCategory;
+  subject: string;
+  message: string;
+  isAnonymous: boolean;
+  senderName?: string; // Private to Reps only — NEVER published
+  status: OpenDeskStatus;
+  isPublic: boolean;
+  publicDocId?: string;
+  repReply?: string;
+  repliedByName?: string;
+  repliedAt?: string;
+  upvotes: number;
+  createdAt: string;
+}
+
+export interface OpenDeskPublicItem {
+  id: string;
+  submissionId: string;
+  category: OpenDeskCategory;
+  subject: string;
+  message: string;
+  status: OpenDeskStatus;
+  repReply?: string;
+  repliedByName?: string;
+  repliedAt?: string;
+  upvotes: number;
+  createdAt: string;
 }
 
 export type MergedSessionStatus = OverrideStatus | "impromptu";
@@ -126,6 +213,10 @@ export interface MergedClassSession {
   courseTitle: string;
   isElective: boolean;
   sessionType: SessionType | ImpromptuKind;
+  deliveryMode: DeliveryMode;
+  platform?: VirtualPlatform;
+  meetingUrl?: string;
+  meetingCode?: string;
   startTime: string;
   endTime: string;
   originalStartTime: string;

@@ -10,7 +10,10 @@ import { BellRing, Lock, LogOut, ShieldCheck } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { FirebaseSetupBanner } from "@/components/FirebaseSetupBanner";
+import { AnnouncementManager } from "@/components/rep/AnnouncementManager";
+import { OpenDeskInbox } from "@/components/rep/OpenDeskInbox";
 import { QuickUpdatePanel } from "@/components/rep/QuickUpdatePanel";
+import { TaskManager } from "@/components/rep/TaskManager";
 import { TeamManager } from "@/components/rep/TeamManager";
 import { TimetableManager } from "@/components/rep/TimetableManager";
 import { VenueManager } from "@/components/rep/VenueManager";
@@ -20,7 +23,8 @@ import { useUnreadAlerts } from "@/hooks/useUnreadAlerts";
 import { getFirebaseClient } from "@/lib/firebase-client";
 import type { RepProfile } from "@/lib/types";
 
-type RepTab = "today" | "weekly" | "venues" | "team";
+type RepTab = "live" | "tasks" | "notices" | "opendesk" | "setup";
+type SetupSubTab = "timetable" | "venues" | "team";
 
 export default function RepConsolePage() {
   const data = useTimetableData();
@@ -31,13 +35,15 @@ export default function RepConsolePage() {
   const [currentRep, setCurrentRep] = useState<RepProfile | null>(null);
   const [reps, setReps] = useState<RepProfile[]>([]);
   const [subscriberCount, setSubscriberCount] = useState<number | null>(null);
+  const [pendingDeskCount, setPendingDeskCount] = useState<number>(0);
   const [authError, setAuthError] = useState("");
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [signingIn, setSigningIn] = useState(false);
 
-  const [tab, setTab] = useState<RepTab>("today");
+  const [tab, setTab] = useState<RepTab>("live");
+  const [setupSubTab, setSetupSubTab] = useState<SetupSubTab>("timetable");
   const [shareModal, setShareModal] = useState<{
     open: boolean;
     pushSentCount: number;
@@ -62,6 +68,9 @@ export default function RepConsolePage() {
       if (typeof json.subscriberCount === "number") {
         setSubscriberCount(json.subscriberCount);
       }
+      if (typeof json.pendingOpenDeskCount === "number") {
+        setPendingDeskCount(json.pendingOpenDeskCount);
+      }
     } catch (err) {
       setCurrentRep(null);
       setAuthError(err instanceof Error ? err.message : "Failed to verify Rep account.");
@@ -80,6 +89,7 @@ export default function RepConsolePage() {
         setCurrentRep(null);
         setReps([]);
         setSubscriberCount(null);
+        setPendingDeskCount(0);
       }
       setAuthLoading(false);
     });
@@ -113,6 +123,20 @@ export default function RepConsolePage() {
     return authUser.getIdToken();
   }, [authUser]);
 
+  const handlePublished = (res: {
+    pushSentCount: number;
+    pushWarning?: string;
+    whatsappText: string;
+  }) => {
+    setShareModal({
+      open: true,
+      pushSentCount: res.pushSentCount,
+      pushWarning: res.pushWarning,
+      whatsappText: res.whatsappText,
+    });
+    if (authUser) void loadRepProfile(authUser);
+  };
+
   if (!data.configured) {
     return (
       <AppShell isOnline={data.isOnline}>
@@ -138,7 +162,7 @@ export default function RepConsolePage() {
                 Course Rep Console
               </h1>
               <p className="text-xs text-slate-500">
-                Sign in to update venues, cancel classes, or send live alerts.
+                Sign in to post virtual links, tasks, announcements, and manage OpenDesk.
               </p>
             </div>
           </div>
@@ -231,31 +255,37 @@ export default function RepConsolePage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-4 gap-1.5 rounded-2xl border border-slate-200 bg-white p-1.5">
+          <div className="grid grid-cols-5 gap-1 rounded-2xl border border-slate-200 bg-white p-1.5">
             {(
               [
-                { id: "today", label: "Today" },
-                { id: "weekly", label: "Timetable" },
-                { id: "venues", label: "Venues" },
-                { id: "team", label: "Reps" },
+                { id: "live", label: "Live" },
+                { id: "tasks", label: "Tasks" },
+                { id: "notices", label: "Notices" },
+                { id: "opendesk", label: "OpenDesk", badge: pendingDeskCount },
+                { id: "setup", label: "Setup" },
               ] as const
             ).map((item) => (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => setTab(item.id)}
-                className={`rounded-xl py-2 text-xs font-extrabold transition ${
+                className={`relative rounded-xl py-2 text-xs font-extrabold transition ${
                   tab === item.id
                     ? "bg-slate-900 text-white"
                     : "text-slate-600 hover:bg-slate-100"
                 }`}
               >
                 {item.label}
+                {"badge" in item && item.badge > 0 ? (
+                  <span className="ml-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-extrabold text-white">
+                    {item.badge}
+                  </span>
+                ) : null}
               </button>
             ))}
           </div>
 
-          {tab === "today" ? (
+          {tab === "live" ? (
             <QuickUpdatePanel
               getIdToken={getIdToken}
               courses={data.courses}
@@ -263,35 +293,78 @@ export default function RepConsolePage() {
               slots={data.slots}
               overrides={data.overrides}
               impromptu={data.impromptu}
-              onPublished={(res) => {
-                setShareModal({
-                  open: true,
-                  pushSentCount: res.pushSentCount,
-                  pushWarning: res.pushWarning,
-                  whatsappText: res.whatsappText,
-                });
-                void loadRepProfile(authUser);
-              }}
+              onPublished={handlePublished}
             />
           ) : null}
 
-          {tab === "weekly" ? (
-            <TimetableManager
-              courses={data.courses}
-              venues={data.venues}
-              slots={data.slots}
-            />
-          ) : null}
-
-          {tab === "venues" ? <VenueManager venues={data.venues} /> : null}
-
-          {tab === "team" ? (
-            <TeamManager
-              currentRep={currentRep}
-              reps={reps}
+          {tab === "tasks" ? (
+            <TaskManager
               getIdToken={getIdToken}
-              onRefresh={() => loadRepProfile(authUser)}
+              courses={data.courses}
+              tasks={data.tasks}
+              onPublished={handlePublished}
             />
+          ) : null}
+
+          {tab === "notices" ? (
+            <AnnouncementManager
+              getIdToken={getIdToken}
+              courses={data.courses}
+              alerts={data.alerts}
+              onPublished={handlePublished}
+            />
+          ) : null}
+
+          {tab === "opendesk" ? (
+            <OpenDeskInbox
+              getIdToken={getIdToken}
+              onPublished={handlePublished}
+              onCountChange={setPendingDeskCount}
+            />
+          ) : null}
+
+          {tab === "setup" ? (
+            <div className="space-y-4">
+              <div className="flex gap-1.5">
+                {(
+                  [
+                    { id: "timetable", label: "Base Timetable & Courses" },
+                    { id: "venues", label: "Campus Venues" },
+                    { id: "team", label: "Course Reps" },
+                  ] as const
+                ).map((sub) => (
+                  <button
+                    key={sub.id}
+                    type="button"
+                    onClick={() => setSetupSubTab(sub.id)}
+                    className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                      setupSubTab === sub.id
+                        ? "bg-slate-900 text-white"
+                        : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+                    }`}
+                  >
+                    {sub.label}
+                  </button>
+                ))}
+              </div>
+
+              {setupSubTab === "timetable" ? (
+                <TimetableManager
+                  courses={data.courses}
+                  venues={data.venues}
+                  slots={data.slots}
+                />
+              ) : null}
+              {setupSubTab === "venues" ? <VenueManager venues={data.venues} /> : null}
+              {setupSubTab === "team" ? (
+                <TeamManager
+                  currentRep={currentRep}
+                  reps={reps}
+                  getIdToken={getIdToken}
+                  onRefresh={() => loadRepProfile(authUser)}
+                />
+              ) : null}
+            </div>
           ) : null}
         </div>
       )}

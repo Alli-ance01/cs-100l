@@ -1,0 +1,722 @@
+"use client";
+
+import {
+  Check,
+  CheckCircle2,
+  Copy,
+  KeyRound,
+  Lock,
+  MessageSquareHeart,
+  RefreshCw,
+  Send,
+  Shield,
+  ThumbsUp,
+} from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { AppShell } from "@/components/AppShell";
+import { FirebaseSetupBanner } from "@/components/FirebaseSetupBanner";
+import { useTimetableData } from "@/hooks/useTimetableData";
+import { useUnreadAlerts } from "@/hooks/useUnreadAlerts";
+import { formatRelativeTime, getTaskDueState } from "@/lib/time";
+import type { OpenDeskCategory, OpenDeskStatus } from "@/lib/types";
+
+const MY_CODES_KEY = "cs100l_opendesk_codes_v1";
+const UPVOTED_KEY = "cs100l_opendesk_upvoted_v1";
+
+const CATEGORY_META: Record<OpenDeskCategory, { label: string; badge: string }> = {
+  academics: { label: "Academics", badge: "bg-indigo-100 text-indigo-900" },
+  lms_portal: { label: "LMS / Portal", badge: "bg-sky-100 text-sky-900" },
+  welfare: { label: "Welfare", badge: "bg-emerald-100 text-emerald-900" },
+  suggestion: { label: "Suggestion", badge: "bg-amber-100 text-amber-950" },
+  urgent: { label: "Urgent", badge: "bg-rose-600 text-white" },
+};
+
+const STATUS_META: Record<OpenDeskStatus, { label: string; style: string }> = {
+  new: { label: "Received", style: "bg-slate-100 text-slate-700" },
+  in_review: { label: "In Review", style: "bg-amber-100 text-amber-900" },
+  replied: { label: "Answered", style: "bg-emerald-100 text-emerald-900" },
+  resolved: { label: "Resolved", style: "bg-slate-900 text-white" },
+};
+
+interface PrivateSubmissionView {
+  id: string;
+  trackingCode: string;
+  category: OpenDeskCategory;
+  subject: string;
+  message: string;
+  status: OpenDeskStatus;
+  isPublic: boolean;
+  repReply?: string;
+  repliedByName?: string;
+  repliedAt?: string;
+  createdAt: string;
+}
+
+export default function OpenDeskPage() {
+  const data = useTimetableData();
+  const { unreadCount } = useUnreadAlerts(data.alerts);
+
+  const [tab, setTab] = useState<"board" | "submit" | "mine">("board");
+  const [boardCategory, setBoardCategory] = useState<"all" | OpenDeskCategory>("all");
+
+  // Submit form state
+  const [category, setCategory] = useState<OpenDeskCategory>("academics");
+  const [subject, setSubject] = useState("");
+  const [message, setMessage] = useState("");
+  const [isAnonymous, setIsAnonymous] = useState(true);
+  const [senderName, setSenderName] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+  const [justSubmittedCode, setJustSubmittedCode] = useState("");
+  const [copiedCode, setCopiedCode] = useState(false);
+
+  // Private tracking state
+  const [savedCodes, setSavedCodes] = useState<string[]>([]);
+  const [manualCode, setManualCode] = useState("");
+  const [myItems, setMyItems] = useState<PrivateSubmissionView[]>([]);
+  const [loadingMine, setLoadingMine] = useState(false);
+  const [upvotedIds, setUpvotedIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      try {
+        const rawCodes = window.localStorage.getItem(MY_CODES_KEY);
+        if (rawCodes) {
+          const parsed = JSON.parse(rawCodes);
+          if (Array.isArray(parsed)) setSavedCodes(parsed);
+        }
+        const rawUp = window.localStorage.getItem(UPVOTED_KEY);
+        if (rawUp) {
+          const parsed = JSON.parse(rawUp);
+          if (Array.isArray(parsed)) setUpvotedIds(parsed);
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const fetchMySubmissions = useCallback(async (codes: string[]) => {
+    if (codes.length === 0) {
+      setMyItems([]);
+      return;
+    }
+    setLoadingMine(true);
+    try {
+      const res = await fetch("/api/opendesk/lookup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ trackingCodes: codes }),
+      });
+      const raw = await res.text();
+      const json = raw ? JSON.parse(raw) : {};
+      if (res.ok && Array.isArray(json.items)) {
+        setMyItems(json.items);
+      }
+    } finally {
+      setLoadingMine(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (tab !== "mine" || savedCodes.length === 0) return;
+    let cancelled = false;
+    fetch("/api/opendesk/lookup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ trackingCodes: savedCodes }),
+    })
+      .then((res) => res.text().then((raw) => ({ ok: res.ok, raw })))
+      .then(({ ok, raw }) => {
+        if (cancelled || !ok) return;
+        const json = raw ? JSON.parse(raw) : {};
+        if (Array.isArray(json.items)) setMyItems(json.items);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [tab, savedCodes]);
+
+  const saveCodeLocally = (code: string) => {
+    const upper = code.trim().toUpperCase();
+    if (!upper) return;
+    setSavedCodes((prev) => {
+      const next = prev.includes(upper) ? prev : [upper, ...prev].slice(0, 15);
+      try {
+        window.localStorage.setItem(MY_CODES_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitError("");
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/opendesk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          category,
+          subject: subject.trim(),
+          message: message.trim(),
+          isAnonymous,
+          senderName: !isAnonymous ? senderName.trim() : undefined,
+        }),
+      });
+      const raw = await res.text();
+      const json = raw ? JSON.parse(raw) : {};
+      if (!res.ok) {
+        throw new Error(json.error || "Could not send message.");
+      }
+
+      const code = json.submission?.trackingCode as string;
+      if (code) {
+        saveCodeLocally(code);
+        setJustSubmittedCode(code);
+      }
+      setSubject("");
+      setMessage("");
+      setSenderName("");
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : "Failed to submit feedback.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleManualLookup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const code = manualCode.trim().toUpperCase();
+    if (!code) return;
+    saveCodeLocally(code);
+    setManualCode("");
+    const merged = savedCodes.includes(code) ? savedCodes : [code, ...savedCodes];
+    await fetchMySubmissions(merged);
+  };
+
+  const handleUpvote = async (id: string) => {
+    if (upvotedIds.includes(id)) return;
+    const next = [...upvotedIds, id];
+    setUpvotedIds(next);
+    try {
+      window.localStorage.setItem(UPVOTED_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage error
+    }
+    await fetch("/api/opendesk/upvote", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id }),
+    }).catch(() => undefined);
+  };
+
+  const upcomingTaskCount = useMemo(
+    () => data.tasks.filter((t) => !getTaskDueState(t.dueDate, t.dueTime).overdue).length,
+    [data.tasks]
+  );
+
+  const filteredBoard = useMemo(() => {
+    if (boardCategory === "all") return data.openDeskPublic;
+    return data.openDeskPublic.filter((i) => i.category === boardCategory);
+  }, [data.openDeskPublic, boardCategory]);
+
+  if (!data.configured) {
+    return (
+      <AppShell isOnline={data.isOnline}>
+        <FirebaseSetupBanner />
+      </AppShell>
+    );
+  }
+
+  return (
+    <AppShell
+      isOnline={data.isOnline}
+      unreadAlertCount={unreadCount}
+      upcomingTaskCount={upcomingTaskCount}
+    >
+      <div className="space-y-4">
+        {/* Hero Card */}
+        <section className="rounded-2xl border-2 border-slate-900 bg-slate-900 p-4 text-white shadow-sm">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-400 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wide text-slate-950">
+                <MessageSquareHeart className="h-3.5 w-3.5" />
+                OpenDesk · CS 100L
+              </div>
+              <h1 className="mt-2 text-lg font-extrabold tracking-tight">
+                Speak Freely. Get Official Answers.
+              </h1>
+              <p className="mt-1 text-xs leading-relaxed text-slate-300">
+                Submit anonymous feedback, LMS issues, complaints, or suggestions directly
+                to your Course Rep &amp; Assistant. Everything starts{" "}
+                <strong className="text-white">100% private</strong> — helpful Q&amp;As
+                are published anonymously below.
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-3.5 grid grid-cols-3 gap-1.5 rounded-xl bg-white/10 p-1">
+            {(
+              [
+                { id: "board", label: `Board (${data.openDeskPublic.length})` },
+                { id: "submit", label: "+ Submit" },
+                { id: "mine", label: `My Replies (${savedCodes.length})` },
+              ] as const
+            ).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setTab(t.id)}
+                className={`rounded-lg py-2 text-xs font-extrabold transition ${
+                  tab === t.id
+                    ? "bg-white text-slate-950 shadow-xs"
+                    : "text-slate-200 hover:bg-white/10"
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {/* TAB 1: PUBLIC ANSWERED BOARD */}
+        {tab === "board" ? (
+          <div className="space-y-3">
+            <div className="flex gap-1.5 overflow-x-auto pb-1">
+              <button
+                type="button"
+                onClick={() => setBoardCategory("all")}
+                className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                  boardCategory === "all"
+                    ? "bg-slate-900 text-white"
+                    : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+                }`}
+              >
+                All
+              </button>
+              {(Object.keys(CATEGORY_META) as OpenDeskCategory[]).map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setBoardCategory(cat)}
+                  className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                    boardCategory === cat
+                      ? "bg-slate-900 text-white"
+                      : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+                  }`}
+                >
+                  {CATEGORY_META[cat].label}
+                </button>
+              ))}
+            </div>
+
+            {filteredBoard.length === 0 ? (
+              <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
+                <MessageSquareHeart className="mx-auto h-8 w-8 text-slate-300" />
+                <p className="mt-2 text-sm font-bold text-slate-800">
+                  No published OpenDesk answers yet.
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Have a concern or suggestion? Submit it privately — your reps will reply
+                  and share class-wide answers here.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setTab("submit")}
+                  className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-slate-800"
+                >
+                  <Send className="h-3.5 w-3.5 text-amber-400" />
+                  Submit Anonymous Feedback
+                </button>
+              </div>
+            ) : (
+              filteredBoard.map((item) => {
+                const cat = CATEGORY_META[item.category] || CATEGORY_META.suggestion;
+                const st = STATUS_META[item.status] || STATUS_META.replied;
+                const hasUpvoted = upvotedIds.includes(item.id);
+
+                return (
+                  <article
+                    key={item.id}
+                    className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase ${cat.badge}`}
+                        >
+                          {cat.label}
+                        </span>
+                        <span
+                          className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase ${st.style}`}
+                        >
+                          {st.label}
+                        </span>
+                      </div>
+                      <span className="text-[11px] font-medium text-slate-400">
+                        Anonymous · {formatRelativeTime(item.createdAt)}
+                      </span>
+                    </div>
+
+                    <h2 className="mt-2 text-base font-extrabold text-slate-900">
+                      {item.subject}
+                    </h2>
+                    <p className="mt-1 whitespace-pre-line text-sm text-slate-600">
+                      {item.message}
+                    </p>
+
+                    {item.repReply ? (
+                      <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">
+                        <div className="flex items-center justify-between text-[11px] font-extrabold uppercase tracking-wide text-emerald-900">
+                          <span className="inline-flex items-center gap-1">
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            Official Rep Response
+                            {item.repliedByName ? ` · ${item.repliedByName}` : ""}
+                          </span>
+                          {item.repliedAt ? (
+                            <span className="font-medium normal-case text-emerald-700">
+                              {formatRelativeTime(item.repliedAt)}
+                            </span>
+                          ) : null}
+                        </div>
+                        <p className="mt-1.5 whitespace-pre-line text-sm font-medium text-slate-800">
+                          {item.repReply}
+                        </p>
+                      </div>
+                    ) : null}
+
+                    <div className="mt-3 flex items-center justify-end border-t border-slate-100 pt-2.5">
+                      <button
+                        type="button"
+                        disabled={hasUpvoted}
+                        onClick={() => handleUpvote(item.id)}
+                        className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                          hasUpvoted
+                            ? "border-slate-900 bg-slate-900 text-white"
+                            : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                        }`}
+                      >
+                        <ThumbsUp className="h-3.5 w-3.5" />
+                        {hasUpvoted ? "Supported" : "Same here"} · {item.upvotes || 0}
+                      </button>
+                    </div>
+                  </article>
+                );
+              })
+            )}
+          </div>
+        ) : null}
+
+        {/* TAB 2: SUBMIT ANONYMOUS FEEDBACK */}
+        {tab === "submit" ? (
+          <div className="space-y-4">
+            {justSubmittedCode ? (
+              <div className="rounded-2xl border-2 border-emerald-500 bg-emerald-50 p-5">
+                <div className="flex items-center gap-2 text-emerald-900">
+                  <CheckCircle2 className="h-5 w-5" />
+                  <h2 className="text-base font-extrabold">
+                    Sent Privately to Your Course Reps!
+                  </h2>
+                </div>
+                <p className="mt-1 text-xs text-emerald-900">
+                  Only the Class Rep &amp; Assistant Rep can read your message. We saved
+                  your private tracking code on this device so you can check their reply
+                  under <strong>My Replies</strong>:
+                </p>
+
+                <div className="mt-3 flex items-center justify-between rounded-xl border border-emerald-300 bg-white px-4 py-3">
+                  <div>
+                    <div className="text-[10px] font-bold uppercase text-slate-400">
+                      Private Tracking Code
+                    </div>
+                    <div className="font-mono text-lg font-extrabold tracking-wider text-slate-900">
+                      {justSubmittedCode}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await navigator.clipboard.writeText(justSubmittedCode).catch(() => undefined);
+                      setCopiedCode(true);
+                      setTimeout(() => setCopiedCode(false), 1800);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-2 text-xs font-bold text-white"
+                  >
+                    {copiedCode ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-emerald-400" />
+                        Copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" />
+                        Copy
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                <div className="mt-3 flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setJustSubmittedCode("");
+                      setTab("mine");
+                    }}
+                    className="flex-1 rounded-xl bg-emerald-700 py-2.5 text-xs font-bold text-white hover:bg-emerald-800"
+                  >
+                    Track My Replies
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setJustSubmittedCode("")}
+                    className="flex-1 rounded-xl border border-emerald-300 bg-white py-2.5 text-xs font-bold text-emerald-900"
+                  >
+                    Send Another
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <form
+                onSubmit={handleSubmit}
+                className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
+              >
+                <div className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
+                  <Lock className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
+                  <span>
+                    Messages go <strong>privately</strong> to your Course Rep &amp;
+                    Assistant first. Your name is never shown publicly even if you choose
+                    to include it.
+                  </span>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700">
+                    Category
+                  </label>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {(Object.keys(CATEGORY_META) as OpenDeskCategory[]).map((cat) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setCategory(cat)}
+                        className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                          category === cat
+                            ? "bg-slate-900 text-white"
+                            : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+                        }`}
+                      >
+                        {CATEGORY_META[cat].label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700">
+                    Subject / Summary
+                  </label>
+                  <input
+                    type="text"
+                    value={subject}
+                    onChange={(e) => setSubject(e.target.value)}
+                    placeholder="e.g. Unable to access CSC 101 LMS discussion forum"
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-slate-900"
+                    required
+                    minLength={3}
+                    maxLength={120}
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700">
+                    Your Message
+                  </label>
+                  <textarea
+                    rows={4}
+                    value={message}
+                    onChange={(e) => setMessage(e.target.value)}
+                    placeholder="Explain the issue, concern, or suggestion clearly so the reps can follow up..."
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-slate-900"
+                    required
+                    minLength={8}
+                    maxLength={1500}
+                  />
+                </div>
+
+                <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <label className="flex cursor-pointer items-center justify-between gap-2 text-xs font-bold text-slate-800">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Shield className="h-4 w-4 text-emerald-600" />
+                      Send 100% Anonymously
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={isAnonymous}
+                      onChange={(e) => setIsAnonymous(e.target.checked)}
+                      className="h-4 w-4 rounded border-slate-300"
+                    />
+                  </label>
+
+                  {!isAnonymous ? (
+                    <input
+                      type="text"
+                      value={senderName}
+                      onChange={(e) => setSenderName(e.target.value)}
+                      placeholder="Your Name / Contact (visible to Course Reps only)"
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                    />
+                  ) : null}
+                </div>
+
+                {submitError ? (
+                  <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+                    {submitError}
+                  </p>
+                ) : null}
+
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 py-3 text-sm font-extrabold text-white transition hover:bg-slate-800 disabled:opacity-50"
+                >
+                  <Send className="h-4 w-4 text-amber-400" />
+                  {submitting ? "Sending Privately..." : "Submit to OpenDesk"}
+                </button>
+              </form>
+            )}
+          </div>
+        ) : null}
+
+        {/* TAB 3: MY PRIVATE SUBMISSIONS & REPLIES */}
+        {tab === "mine" ? (
+          <div className="space-y-4">
+            <form
+              onSubmit={handleManualLookup}
+              className="flex gap-2 rounded-2xl border border-slate-200 bg-white p-3"
+            >
+              <div className="relative flex-1">
+                <KeyRound className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                <input
+                  type="text"
+                  value={manualCode}
+                  onChange={(e) => setManualCode(e.target.value)}
+                  placeholder="Enter tracking code (e.g. OD-K4829)"
+                  className="w-full rounded-xl border border-slate-200 py-2 pl-9 pr-3 font-mono text-xs font-bold uppercase outline-none focus:border-slate-900"
+                />
+              </div>
+              <button
+                type="submit"
+                className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800"
+              >
+                Track
+              </button>
+            </form>
+
+            {savedCodes.length > 0 ? (
+              <div className="flex items-center justify-between px-1">
+                <span className="text-xs font-bold text-slate-500">
+                  Saved on this device: {savedCodes.length}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => fetchMySubmissions(savedCodes)}
+                  className="inline-flex items-center gap-1 text-xs font-bold text-slate-700 hover:text-slate-950"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${loadingMine ? "animate-spin" : ""}`} />
+                  Refresh Replies
+                </button>
+              </div>
+            ) : null}
+
+            {loadingMine ? (
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-xs font-semibold text-slate-500">
+                Checking for rep replies...
+              </div>
+            ) : myItems.length === 0 ? (
+              <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
+                <KeyRound className="mx-auto h-8 w-8 text-slate-300" />
+                <p className="mt-2 text-sm font-bold text-slate-800">
+                  No tracked submissions yet.
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Submit a message on OpenDesk or enter a tracking code above to view
+                  private replies from your Course Reps.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {myItems.map((item) => {
+                  const st = STATUS_META[item.status] || STATUS_META.new;
+                  return (
+                    <article
+                      key={item.id}
+                      className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs font-extrabold text-slate-800">
+                            {item.trackingCode}
+                          </span>
+                          <span
+                            className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase ${st.style}`}
+                          >
+                            {st.label}
+                          </span>
+                          {item.isPublic ? (
+                            <span className="rounded-md bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-900">
+                              Published Anonymously
+                            </span>
+                          ) : (
+                            <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
+                              Private
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[11px] text-slate-400">
+                          {formatRelativeTime(item.createdAt)}
+                        </span>
+                      </div>
+
+                      <h3 className="mt-2 text-base font-extrabold text-slate-900">
+                        {item.subject}
+                      </h3>
+                      <p className="mt-1 whitespace-pre-line text-sm text-slate-600">
+                        {item.message}
+                      </p>
+
+                      {item.repReply ? (
+                        <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
+                          <div className="text-[11px] font-extrabold uppercase text-emerald-900">
+                            Rep Reply · {item.repliedByName || "Course Rep"}
+                          </div>
+                          <p className="mt-1 whitespace-pre-line text-sm font-medium text-slate-800">
+                            {item.repReply}
+                          </p>
+                        </div>
+                      ) : (
+                        <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs font-medium text-slate-500">
+                          Waiting for Class Rep or Assistant Rep to review and reply.
+                        </p>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ) : null}
+      </div>
+    </AppShell>
+  );
+}

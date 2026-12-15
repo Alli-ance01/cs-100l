@@ -4,8 +4,16 @@ import { deleteDoc, doc, setDoc } from "firebase/firestore";
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { getFirebaseClient } from "@/lib/firebase-client";
+import { getPlatformLabel, PLATFORM_LABELS } from "@/lib/platforms";
 import { DAY_NAMES, formatTime12h } from "@/lib/time";
-import type { Course, ScheduleSlot, SessionType, Venue } from "@/lib/types";
+import type {
+  Course,
+  DeliveryMode,
+  ScheduleSlot,
+  SessionType,
+  Venue,
+  VirtualPlatform,
+} from "@/lib/types";
 
 interface TimetableManagerProps {
   courses: Course[];
@@ -25,6 +33,10 @@ export function TimetableManager({ courses, venues, slots }: TimetableManagerPro
   const [slotStart, setSlotStart] = useState("08:00");
   const [slotEnd, setSlotEnd] = useState("10:00");
   const [slotType, setSlotType] = useState<SessionType>("lecture");
+  const [slotMode, setSlotMode] = useState<DeliveryMode>("virtual");
+  const [slotPlatform, setSlotPlatform] = useState<VirtualPlatform>("zoom");
+  const [slotMeetingUrl, setSlotMeetingUrl] = useState("");
+  const [slotMeetingCode, setSlotMeetingCode] = useState("");
 
   const handleAddCourse = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,8 +60,8 @@ export function TimetableManager({ courses, venues, slots }: TimetableManagerPro
     e.preventDefault();
     const client = getFirebaseClient();
     const effectiveCourse = slotCourseId || courses[0]?.id;
-    const effectiveVenue = slotVenueId || venues[0]?.id;
-    if (!client || !effectiveCourse || !effectiveVenue) return;
+    const effectiveVenue = slotVenueId || venues[0]?.id || "";
+    if (!client || !effectiveCourse) return;
 
     const id = `d${slotDay}-${effectiveCourse}-${slotStart.replace(":", "")}`;
     await setDoc(doc(client.db, "scheduleSlots", id), {
@@ -58,10 +70,20 @@ export function TimetableManager({ courses, venues, slots }: TimetableManagerPro
       endTime: slotEnd,
       courseId: effectiveCourse,
       type: slotType,
-      defaultVenueId: effectiveVenue,
+      defaultVenueId: slotMode === "physical" ? effectiveVenue : "",
+      deliveryMode: slotMode,
+      ...(slotMode === "virtual" ? { platform: slotPlatform } : {}),
+      ...(slotMode === "virtual" && slotMeetingUrl.trim()
+        ? { meetingUrl: slotMeetingUrl.trim() }
+        : {}),
+      ...(slotMode === "virtual" && slotMeetingCode.trim()
+        ? { meetingCode: slotMeetingCode.trim() }
+        : {}),
       lecturer: courses.find((c) => c.id === effectiveCourse)?.lecturer || "",
       active: true,
     });
+    setSlotMeetingUrl("");
+    setSlotMeetingCode("");
   };
 
   const handleDeleteSlot = async (slotId: string) => {
@@ -142,9 +164,31 @@ export function TimetableManager({ courses, venues, slots }: TimetableManagerPro
         onSubmit={handleAddSlot}
         className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4"
       >
-        <h3 className="text-sm font-extrabold text-slate-900">
-          Add Weekly Lecture Slot
-        </h3>
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-sm font-extrabold text-slate-900">
+            Add Weekly Lecture Slot
+          </h3>
+          <div className="flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-bold">
+            <button
+              type="button"
+              onClick={() => setSlotMode("virtual")}
+              className={`rounded-md px-2.5 py-1 ${
+                slotMode === "virtual" ? "bg-slate-900 text-white" : "text-slate-600"
+              }`}
+            >
+              Virtual
+            </button>
+            <button
+              type="button"
+              onClick={() => setSlotMode("physical")}
+              className={`rounded-md px-2.5 py-1 ${
+                slotMode === "physical" ? "bg-slate-900 text-white" : "text-slate-600"
+              }`}
+            >
+              Physical
+            </button>
+          </div>
+        </div>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           <select
             value={slotDay}
@@ -193,18 +237,51 @@ export function TimetableManager({ courses, venues, slots }: TimetableManagerPro
             className="rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm"
           />
 
-          <select
-            value={slotVenueId || venues[0]?.id || ""}
-            onChange={(e) => setSlotVenueId(e.target.value)}
-            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-          >
-            {venues.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.shortCode}
-              </option>
-            ))}
-          </select>
+          {slotMode === "virtual" ? (
+            <select
+              value={slotPlatform}
+              onChange={(e) => setSlotPlatform(e.target.value as VirtualPlatform)}
+              className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            >
+              {(Object.keys(PLATFORM_LABELS) as VirtualPlatform[]).map((p) => (
+                <option key={p} value={p}>
+                  {PLATFORM_LABELS[p]}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <select
+              value={slotVenueId || venues[0]?.id || ""}
+              onChange={(e) => setSlotVenueId(e.target.value)}
+              className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            >
+              {venues.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.shortCode}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
+
+        {slotMode === "virtual" ? (
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <input
+              type="url"
+              value={slotMeetingUrl}
+              onChange={(e) => setSlotMeetingUrl(e.target.value)}
+              placeholder="Recurring Zoom / LMS URL (optional)"
+              className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            />
+            <input
+              type="text"
+              value={slotMeetingCode}
+              onChange={(e) => setSlotMeetingCode(e.target.value)}
+              placeholder="Meeting ID / Passcode (optional)"
+              className="rounded-xl border border-slate-300 px-3 py-2 font-mono text-xs"
+            />
+          </div>
+        ) : null}
 
         <button
           type="submit"
@@ -278,7 +355,10 @@ export function TimetableManager({ courses, venues, slots }: TimetableManagerPro
                 <strong className="text-slate-900">
                   {courseMap.get(slot.courseId)?.code || slot.courseId}
                 </strong>{" "}
-                @ {venueMap.get(slot.defaultVenueId)?.shortCode || slot.defaultVenueId}
+                @{" "}
+                {slot.deliveryMode === "virtual"
+                  ? getPlatformLabel(slot.platform)
+                  : venueMap.get(slot.defaultVenueId)?.shortCode || slot.defaultVenueId}
               </div>
 
               <button

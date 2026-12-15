@@ -1,0 +1,256 @@
+"use client";
+
+import { Megaphone, Pin, Send, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { formatRelativeTime } from "@/lib/time";
+import type { AlertItem, Course } from "@/lib/types";
+
+interface AnnouncementManagerProps {
+  getIdToken: () => Promise<string>;
+  courses: Course[];
+  alerts: AlertItem[];
+  onPublished: (res: {
+    pushSentCount: number;
+    pushWarning?: string;
+    whatsappText: string;
+  }) => void;
+}
+
+export function AnnouncementManager({
+  getIdToken,
+  courses,
+  alerts,
+  onPublished,
+}: AnnouncementManagerProps) {
+  const [courseId, setCourseId] = useState("");
+  const [headline, setHeadline] = useState("");
+  const [details, setDetails] = useState("");
+  const [linkUrl, setLinkUrl] = useState("");
+  const [linkLabel, setLinkLabel] = useState("");
+  const [pinned, setPinned] = useState(false);
+  const [sendPush, setSendPush] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
+
+  const handlePublish = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg("");
+    setBusy(true);
+    try {
+      const token = await getIdToken();
+      const res = await fetch("/api/alerts/publish", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          mode: "general",
+          headline: headline.trim(),
+          details: details.trim(),
+          courseId: courseId || undefined,
+          pinned,
+          linkUrl: linkUrl.trim() || undefined,
+          linkLabel: linkLabel.trim() || undefined,
+          sendPush,
+        }),
+      });
+      const raw = await res.text();
+      const json = raw ? JSON.parse(raw) : {};
+      if (!res.ok) throw new Error(json.error || "Failed to post announcement.");
+
+      setHeadline("");
+      setDetails("");
+      setLinkUrl("");
+      setLinkLabel("");
+      setPinned(false);
+
+      onPublished({
+        pushSentCount: json.pushSentCount ?? 0,
+        pushWarning: json.pushWarning,
+        whatsappText: json.whatsappText ?? "",
+      });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to publish notice.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleTogglePin = async (alert: AlertItem) => {
+    const token = await getIdToken();
+    await fetch("/api/alerts/publish", {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ id: alert.id, pinned: !alert.pinned }),
+    });
+  };
+
+  const handleDelete = async (id: string) => {
+    const token = await getIdToken();
+    await fetch("/api/alerts/publish", {
+      method: "DELETE",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ id }),
+    });
+  };
+
+  return (
+    <div className="space-y-5">
+      <form
+        onSubmit={handlePublish}
+        className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
+      >
+        <div className="flex items-center gap-2">
+          <Megaphone className="h-4 w-4 text-amber-600" />
+          <h3 className="text-sm font-extrabold text-slate-900">
+            Post Official Announcement
+          </h3>
+        </div>
+
+        <select
+          value={courseId}
+          onChange={(e) => setCourseId(e.target.value)}
+          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold"
+        >
+          <option value="">All CS 100L Students</option>
+          {courses.map((c) => (
+            <option key={c.id} value={c.id}>
+              Only {c.code} Students
+            </option>
+          ))}
+        </select>
+
+        <input
+          type="text"
+          value={headline}
+          onChange={(e) => setHeadline(e.target.value)}
+          placeholder="Announcement Headline (e.g. UI LMS Portal Login Guide)"
+          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+          required
+          minLength={3}
+        />
+
+        <textarea
+          rows={4}
+          value={details}
+          onChange={(e) => setDetails(e.target.value)}
+          placeholder="Full announcement details for your coursemates..."
+          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+          required
+          minLength={3}
+        />
+
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <input
+            type="url"
+            value={linkUrl}
+            onChange={(e) => setLinkUrl(e.target.value)}
+            placeholder="Optional link (UI LMS, PDF, Zoom...)"
+            className="rounded-xl border border-slate-300 px-3 py-2 text-sm sm:col-span-2"
+          />
+          <input
+            type="text"
+            value={linkLabel}
+            onChange={(e) => setLinkLabel(e.target.value)}
+            placeholder="Button text (e.g. Open LMS)"
+            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div className="flex items-center gap-4 text-xs font-semibold text-slate-700">
+            <label className="flex items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={sendPush}
+                onChange={(e) => setSendPush(e.target.checked)}
+              />
+              Send Push Alert
+            </label>
+            <label className="flex items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={pinned}
+                onChange={(e) => setPinned(e.target.checked)}
+              />
+              Pin to Top
+            </label>
+          </div>
+
+          <button
+            type="submit"
+            disabled={busy}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50"
+          >
+            <Send className="h-3.5 w-3.5 text-amber-400" />
+            {busy ? "Posting..." : "Publish Notice"}
+          </button>
+        </div>
+
+        {errorMsg ? (
+          <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+            {errorMsg}
+          </p>
+        ) : null}
+      </form>
+
+      <div className="space-y-2">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+          Recent Notices &amp; Alerts ({alerts.length})
+        </h3>
+        {alerts.slice(0, 20).map((a) => (
+          <div
+            key={a.id}
+            className="flex items-start justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5"
+          >
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {a.pinned ? (
+                  <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-900">
+                    PINNED
+                  </span>
+                ) : null}
+                <span className="text-xs font-extrabold text-slate-900">{a.headline}</span>
+              </div>
+              <p className="mt-0.5 line-clamp-2 text-xs text-slate-500">{a.details}</p>
+              <div className="mt-1 text-[10px] text-slate-400">
+                {a.createdByName} · {formatRelativeTime(a.createdAt)} · Push:{" "}
+                {a.pushSentCount}
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                onClick={() => handleTogglePin(a)}
+                className={`rounded-lg p-1.5 ${
+                  a.pinned
+                    ? "bg-amber-100 text-amber-900"
+                    : "text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                }`}
+                title={a.pinned ? "Unpin notice" : "Pin to top"}
+              >
+                <Pin className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDelete(a.id)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                title="Delete notice"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

@@ -7,14 +7,15 @@ import {
   Clock,
   Database,
   MapPin,
-  Megaphone,
   Plus,
   RotateCcw,
   Trash2,
+  Video,
   XCircle,
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { getFirebaseClient } from "@/lib/firebase-client";
+import { getPlatformLabel, PLATFORM_LABELS } from "@/lib/platforms";
 import {
   formatHumanDate,
   formatTime12h,
@@ -26,11 +27,13 @@ import {
 import type {
   Course,
   DayOverride,
+  DeliveryMode,
   ImpromptuKind,
   ImpromptuSession,
   MergedClassSession,
   ScheduleSlot,
   Venue,
+  VirtualPlatform,
 } from "@/lib/types";
 
 interface QuickUpdatePanelProps {
@@ -64,29 +67,30 @@ export function QuickUpdatePanel({
   // Active inline action editor for a slot
   const [editor, setEditor] = useState<{
     session: MergedClassSession;
-    action: "venue_changed" | "cancelled" | "delayed";
+    action: "virtual_link" | "venue_changed" | "cancelled" | "delayed";
   } | null>(null);
   const [newVenueId, setNewVenueId] = useState("");
   const [customVenueName, setCustomVenueName] = useState("");
+  const [platform, setPlatform] = useState<VirtualPlatform>("zoom");
+  const [meetingUrl, setMeetingUrl] = useState("");
+  const [meetingCode, setMeetingCode] = useState("");
   const [newStartTime, setNewStartTime] = useState("");
   const [newEndTime, setNewEndTime] = useState("");
   const [reason, setReason] = useState("");
 
-  // Impromptu modal
+  // Impromptu modal (supports Virtual OR Physical)
   const [impromptuOpen, setImpromptuOpen] = useState(false);
   const [impCourseId, setImpCourseId] = useState("");
   const [impTitle, setImpTitle] = useState("");
   const [impKind, setImpKind] = useState<ImpromptuKind>("class");
+  const [impMode, setImpMode] = useState<DeliveryMode>("virtual");
+  const [impPlatform, setImpPlatform] = useState<VirtualPlatform>("zoom");
+  const [impUrl, setImpUrl] = useState("");
+  const [impCode, setImpCode] = useState("");
   const [impStart, setImpStart] = useState("16:00");
   const [impEnd, setImpEnd] = useState("18:00");
   const [impVenueId, setImpVenueId] = useState("");
   const [impNote, setImpNote] = useState("");
-
-  // General Broadcast modal
-  const [broadcastOpen, setBroadcastOpen] = useState(false);
-  const [bcHeadline, setBcHeadline] = useState("");
-  const [bcDetails, setBcDetails] = useState("");
-  const [bcCourseId, setBcCourseId] = useState("");
 
   const sessions = useMemo(
     () =>
@@ -121,7 +125,6 @@ export function QuickUpdatePanel({
       }
       setEditor(null);
       setImpromptuOpen(false);
-      setBroadcastOpen(false);
       onPublished({
         pushSentCount: json.pushSentCount ?? 0,
         pushWarning: json.pushWarning,
@@ -167,11 +170,14 @@ export function QuickUpdatePanel({
 
   const openEditor = (
     session: MergedClassSession,
-    action: "venue_changed" | "cancelled" | "delayed"
+    action: "virtual_link" | "venue_changed" | "cancelled" | "delayed"
   ) => {
     setEditor({ session, action });
     setNewVenueId(session.venue?.id || venues[0]?.id || "");
     setCustomVenueName("");
+    setPlatform(session.platform || "zoom");
+    setMeetingUrl(session.meetingUrl || "");
+    setMeetingCode(session.meetingCode || "");
     setNewStartTime(session.startTime);
     setNewEndTime(session.endTime);
     setReason("");
@@ -194,8 +200,8 @@ export function QuickUpdatePanel({
             Start with Sample UI CS 100L Data
           </h3>
           <p className="mt-1 text-xs text-slate-500">
-            Loads 9 UI 100L courses (CSC 101, MTH 111, PHY 112, etc.), 7 campus venues,
-            and Mon–Fri lecture slots so you can customize from there.
+            Loads 9 UI 100L courses, 7 campus venues, and sample Mon–Fri slots so you can
+            post virtual links or customize from there.
           </p>
           <button
             type="button"
@@ -235,22 +241,12 @@ export function QuickUpdatePanel({
           <button
             type="button"
             onClick={() => {
-              setBcHeadline("");
-              setBcDetails("");
-              setBcCourseId("");
-              setBroadcastOpen(true);
-            }}
-            className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50"
-          >
-            <Megaphone className="h-3.5 w-3.5 text-amber-600" />
-            Broadcast
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
               setImpCourseId(courses[0]?.id || "");
               setImpVenueId(venues[0]?.id || "");
+              setImpMode("virtual");
+              setImpPlatform("zoom");
+              setImpUrl("");
+              setImpCode("");
               setImpTitle("");
               setImpNote("");
               setImpromptuOpen(true);
@@ -258,8 +254,8 @@ export function QuickUpdatePanel({
             disabled={courses.length === 0}
             className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-3 py-2 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-40"
           >
-            <Plus className="h-3.5 w-3.5" />
-            Impromptu
+            <Plus className="h-3.5 w-3.5 text-amber-400" />
+            Add Class / Link
           </button>
         </div>
       </div>
@@ -272,9 +268,9 @@ export function QuickUpdatePanel({
 
       {sessions.length === 0 ? (
         <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-600">
-          No classes scheduled for {formatHumanDate(selectedDate)}. Use{" "}
-          <strong>+ Impromptu</strong> to add a makeup class/test or{" "}
-          <strong>Broadcast</strong> to send an announcement.
+          No classes scheduled for {formatHumanDate(selectedDate)}. Tap{" "}
+          <strong>+ Add Class / Link</strong> to post a virtual lecture, Zoom link, or
+          test.
         </div>
       ) : (
         <div className="space-y-3">
@@ -285,13 +281,18 @@ export function QuickUpdatePanel({
             >
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <span className="font-mono text-xs font-bold text-slate-500">
                       {formatTime12h(s.startTime)} – {formatTime12h(s.endTime)}
                     </span>
                     <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-slate-600">
                       {s.status.replace(/_/g, " ")}
                     </span>
+                    {s.deliveryMode === "virtual" ? (
+                      <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-extrabold text-sky-900">
+                        {getPlatformLabel(s.platform)}
+                      </span>
+                    ) : null}
                   </div>
                   <h3 className="mt-1 text-base font-extrabold text-slate-900">
                     {s.courseCode}{" "}
@@ -300,7 +301,9 @@ export function QuickUpdatePanel({
                     </span>
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Venue: {s.customVenueName || s.venue?.name || "TBA"}
+                    {s.meetingUrl
+                      ? `Link: ${s.meetingUrl}`
+                      : `Venue: ${s.customVenueName || s.venue?.name || "TBA"}`}
                   </p>
                 </div>
 
@@ -320,20 +323,20 @@ export function QuickUpdatePanel({
                 <div className="mt-3 flex flex-wrap gap-1.5">
                   <button
                     type="button"
-                    onClick={() => openEditor(s, "venue_changed")}
-                    className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-bold text-amber-950 hover:bg-amber-100"
+                    onClick={() => openEditor(s, "virtual_link")}
+                    className="inline-flex items-center gap-1 rounded-lg border border-sky-300 bg-sky-50 px-2.5 py-1.5 text-xs font-extrabold text-sky-950 hover:bg-sky-100"
                   >
-                    <MapPin className="h-3.5 w-3.5" />
-                    Change Venue
+                    <Video className="h-3.5 w-3.5" />
+                    Post Link
                   </button>
 
                   <button
                     type="button"
-                    onClick={() => openEditor(s, "cancelled")}
-                    className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 px-2.5 py-1.5 text-xs font-bold text-rose-900 hover:bg-rose-100"
+                    onClick={() => openEditor(s, "venue_changed")}
+                    className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-bold text-amber-950 hover:bg-amber-100"
                   >
-                    <XCircle className="h-3.5 w-3.5" />
-                    Cancel
+                    <MapPin className="h-3.5 w-3.5" />
+                    Venue
                   </button>
 
                   <button
@@ -342,7 +345,7 @@ export function QuickUpdatePanel({
                     className="inline-flex items-center gap-1 rounded-lg border border-indigo-300 bg-indigo-50 px-2.5 py-1.5 text-xs font-bold text-indigo-900 hover:bg-indigo-100"
                   >
                     <Clock className="h-3.5 w-3.5" />
-                    Delay / Shift
+                    Reschedule
                   </button>
 
                   <button
@@ -363,7 +366,16 @@ export function QuickUpdatePanel({
                     className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-900 hover:bg-emerald-100 disabled:opacity-50"
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" />
-                    Lecturer in Class
+                    Live Now
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => openEditor(s, "cancelled")}
+                    className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 px-2.5 py-1.5 text-xs font-bold text-rose-900 hover:bg-rose-100"
+                  >
+                    <XCircle className="h-3.5 w-3.5" />
+                    Cancel
                   </button>
 
                   {s.status !== "normal" ? (
@@ -406,6 +418,8 @@ export function QuickUpdatePanel({
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="text-base font-extrabold text-slate-900">
+              {editor.action === "virtual_link" &&
+                `Post Virtual Class Link — ${editor.session.courseCode}`}
               {editor.action === "venue_changed" &&
                 `Change Venue — ${editor.session.courseCode}`}
               {editor.action === "cancelled" &&
@@ -413,6 +427,52 @@ export function QuickUpdatePanel({
               {editor.action === "delayed" &&
                 `Reschedule Time — ${editor.session.courseCode}`}
             </h3>
+
+            {editor.action === "virtual_link" ? (
+              <div className="mt-4 space-y-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700">Platform</label>
+                  <select
+                    value={platform}
+                    onChange={(e) => setPlatform(e.target.value as VirtualPlatform)}
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold"
+                  >
+                    {(Object.keys(PLATFORM_LABELS) as VirtualPlatform[]).map((p) => (
+                      <option key={p} value={p}>
+                        {PLATFORM_LABELS[p]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700">
+                    Class / LMS Link URL
+                  </label>
+                  <input
+                    type="url"
+                    value={meetingUrl}
+                    onChange={(e) => setMeetingUrl(e.target.value)}
+                    placeholder="https://zoom.us/j/... or https://lms.ui.edu.ng/..."
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700">
+                    Meeting ID / Passcode (optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={meetingCode}
+                    onChange={(e) => setMeetingCode(e.target.value)}
+                    placeholder="e.g. ID: 842 1902 · Pass: csc101"
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-xs"
+                  />
+                </div>
+              </div>
+            ) : null}
 
             {editor.action === "venue_changed" ? (
               <div className="mt-4 space-y-3">
@@ -494,14 +554,16 @@ export function QuickUpdatePanel({
 
             <div className="mt-3">
               <label className="block text-xs font-bold text-slate-700">
-                Note / Reason (optional)
+                Note / Instruction (optional)
               </label>
               <input
                 type="text"
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 placeholder={
-                  editor.action === "cancelled"
+                  editor.action === "virtual_link"
+                    ? "e.g. Join with your real name & matric number"
+                    : editor.action === "cancelled"
                     ? "e.g. Lecturer away at Senate meeting"
                     : "e.g. SLT is occupied by 200L"
                 }
@@ -519,7 +581,10 @@ export function QuickUpdatePanel({
               </button>
               <button
                 type="button"
-                disabled={busyKey === "modal_submit"}
+                disabled={
+                  busyKey === "modal_submit" ||
+                  (editor.action === "virtual_link" && !meetingUrl.trim())
+                }
                 onClick={() =>
                   callPublish(
                     {
@@ -527,6 +592,19 @@ export function QuickUpdatePanel({
                       date: selectedDate,
                       slotId: editor.session.slotId,
                       status: editor.action,
+                      deliveryMode:
+                        editor.action === "virtual_link"
+                          ? "virtual"
+                          : editor.action === "venue_changed"
+                          ? "physical"
+                          : undefined,
+                      platform: editor.action === "virtual_link" ? platform : undefined,
+                      meetingUrl:
+                        editor.action === "virtual_link" ? meetingUrl.trim() : undefined,
+                      meetingCode:
+                        editor.action === "virtual_link" && meetingCode.trim()
+                          ? meetingCode.trim()
+                          : undefined,
                       newVenueId:
                         editor.action === "venue_changed" && newVenueId !== "__custom__"
                           ? newVenueId
@@ -553,21 +631,42 @@ export function QuickUpdatePanel({
         </div>
       ) : null}
 
-      {/* Impromptu Modal */}
+      {/* Add Impromptu Virtual / Physical Class Modal */}
       {impromptuOpen ? (
         <div
           className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-0 sm:items-center sm:p-4"
           onClick={() => setImpromptuOpen(false)}
         >
           <div
-            className="w-full max-w-md rounded-t-2xl border border-slate-200 bg-white p-5 shadow-xl sm:rounded-2xl"
+            className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-slate-200 bg-white p-5 shadow-xl sm:rounded-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center gap-2">
-              <AlertCircle className="h-5 w-5 text-violet-600" />
+              <AlertCircle className="h-5 w-5 text-sky-600" />
               <h3 className="text-base font-extrabold text-slate-900">
-                Add Impromptu Class / Test
+                Post Virtual or Impromptu Class
               </h3>
+            </div>
+
+            <div className="mt-3 grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1">
+              <button
+                type="button"
+                onClick={() => setImpMode("virtual")}
+                className={`rounded-lg py-1.5 text-xs font-extrabold ${
+                  impMode === "virtual" ? "bg-slate-900 text-white" : "text-slate-600"
+                }`}
+              >
+                Virtual (Zoom / LMS)
+              </button>
+              <button
+                type="button"
+                onClick={() => setImpMode("physical")}
+                className={`rounded-lg py-1.5 text-xs font-extrabold ${
+                  impMode === "physical" ? "bg-slate-900 text-white" : "text-slate-600"
+                }`}
+              >
+                Physical Venue
+              </button>
             </div>
 
             <div className="mt-4 space-y-3">
@@ -593,9 +692,9 @@ export function QuickUpdatePanel({
                     onChange={(e) => setImpKind(e.target.value as ImpromptuKind)}
                     className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                   >
-                    <option value="class">Makeup Class</option>
-                    <option value="test">Impromptu Test</option>
-                    <option value="tutorial">Tutorial</option>
+                    <option value="class">Lecture / Class</option>
+                    <option value="tutorial">Tutorial / Discussion</option>
+                    <option value="test">Test / Quiz</option>
                   </select>
                 </div>
               </div>
@@ -606,7 +705,7 @@ export function QuickUpdatePanel({
                   type="text"
                   value={impTitle}
                   onChange={(e) => setImpTitle(e.target.value)}
-                  placeholder="e.g. CSC 101 Continuous Assessment 1"
+                  placeholder="e.g. Week 2 Zoom Lecture on Algorithms"
                   className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                 />
               </div>
@@ -632,20 +731,65 @@ export function QuickUpdatePanel({
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-700">Venue</label>
-                <select
-                  value={impVenueId}
-                  onChange={(e) => setImpVenueId(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                >
-                  {venues.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.shortCode} — {v.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {impMode === "virtual" ? (
+                <>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700">
+                      Platform
+                    </label>
+                    <select
+                      value={impPlatform}
+                      onChange={(e) => setImpPlatform(e.target.value as VirtualPlatform)}
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                    >
+                      {(Object.keys(PLATFORM_LABELS) as VirtualPlatform[]).map((p) => (
+                        <option key={p} value={p}>
+                          {PLATFORM_LABELS[p]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700">
+                      Meeting / LMS Link URL
+                    </label>
+                    <input
+                      type="url"
+                      value={impUrl}
+                      onChange={(e) => setImpUrl(e.target.value)}
+                      placeholder="https://zoom.us/j/... or https://lms.ui.edu.ng/..."
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700">
+                      Meeting ID / Passcode (optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={impCode}
+                      onChange={(e) => setImpCode(e.target.value)}
+                      placeholder="e.g. ID: 842 1902 · Pass: csc101"
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-xs"
+                    />
+                  </div>
+                </>
+              ) : (
+                <div>
+                  <label className="block text-xs font-bold text-slate-700">Venue</label>
+                  <select
+                    value={impVenueId}
+                    onChange={(e) => setImpVenueId(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                  >
+                    {venues.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.shortCode} — {v.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div>
                 <label className="block text-xs font-bold text-slate-700">Note</label>
@@ -653,7 +797,7 @@ export function QuickUpdatePanel({
                   type="text"
                   value={impNote}
                   onChange={(e) => setImpNote(e.target.value)}
-                  placeholder="e.g. Come with your UI ID card & calculator"
+                  placeholder="e.g. Attendance will be taken on Zoom chat"
                   className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                 />
               </div>
@@ -680,7 +824,15 @@ export function QuickUpdatePanel({
                       kind: impKind,
                       startTime: impStart,
                       endTime: impEnd,
-                      venueId: impVenueId,
+                      deliveryMode: impMode,
+                      platform: impMode === "virtual" ? impPlatform : undefined,
+                      meetingUrl:
+                        impMode === "virtual" && impUrl.trim() ? impUrl.trim() : undefined,
+                      meetingCode:
+                        impMode === "virtual" && impCode.trim()
+                          ? impCode.trim()
+                          : undefined,
+                      venueId: impMode === "physical" ? impVenueId : undefined,
                       note: impNote || undefined,
                       sendPush,
                     },
@@ -690,106 +842,6 @@ export function QuickUpdatePanel({
                 className="flex-1 rounded-xl bg-slate-900 py-2.5 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50"
               >
                 {busyKey === "impromptu_submit" ? "Publishing..." : "Publish Session"}
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {/* General Broadcast Modal */}
-      {broadcastOpen ? (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-0 sm:items-center sm:p-4"
-          onClick={() => setBroadcastOpen(false)}
-        >
-          <div
-            className="w-full max-w-md rounded-t-2xl border border-slate-200 bg-white p-5 shadow-xl sm:rounded-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center gap-2">
-              <Megaphone className="h-5 w-5 text-amber-600" />
-              <h3 className="text-base font-extrabold text-slate-900">
-                Broadcast Class Announcement
-              </h3>
-            </div>
-            <p className="mt-1 text-xs text-slate-500">
-              Send an urgent notice to everyone&apos;s phones and generate a formatted
-              WhatsApp message.
-            </p>
-
-            <div className="mt-4 space-y-3">
-              <div>
-                <label className="block text-xs font-bold text-slate-700">
-                  Target Audience
-                </label>
-                <select
-                  value={bcCourseId}
-                  onChange={(e) => setBcCourseId(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                >
-                  <option value="">All CS 100L Students</option>
-                  {courses.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      Only {c.code} Students
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700">Headline</label>
-                <input
-                  type="text"
-                  value={bcHeadline}
-                  onChange={(e) => setBcHeadline(e.target.value)}
-                  placeholder="e.g. CSC 101 Assignment Submission"
-                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700">Message</label>
-                <textarea
-                  rows={3}
-                  value={bcDetails}
-                  onChange={(e) => setBcDetails(e.target.value)}
-                  placeholder="e.g. Submit hardcopy to the Class Rep before 4:00 PM at CSC Lab."
-                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-            </div>
-
-            <div className="mt-4 flex gap-2">
-              <button
-                type="button"
-                onClick={() => setBroadcastOpen(false)}
-                className="flex-1 rounded-xl border border-slate-300 py-2.5 text-xs font-bold text-slate-700"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={
-                  busyKey === "broadcast_submit" ||
-                  bcHeadline.trim().length < 3 ||
-                  bcDetails.trim().length < 3
-                }
-                onClick={() =>
-                  callPublish(
-                    {
-                      mode: "general",
-                      date: selectedDate,
-                      headline: bcHeadline.trim(),
-                      details: bcDetails.trim(),
-                      courseId: bcCourseId || undefined,
-                      sendPush,
-                    },
-                    "broadcast_submit"
-                  )
-                }
-                className="flex-1 rounded-xl bg-slate-900 py-2.5 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50"
-              >
-                {busyKey === "broadcast_submit" ? "Sending..." : "Send Broadcast"}
               </button>
             </div>
           </div>

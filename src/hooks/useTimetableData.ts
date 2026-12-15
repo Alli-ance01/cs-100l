@@ -6,8 +6,10 @@ import { getFirebaseClient, isFirebaseClientConfigured } from "@/lib/firebase-cl
 import type {
   AlertItem,
   Course,
+  CourseTask,
   DayOverride,
   ImpromptuSession,
+  OpenDeskPublicItem,
   ScheduleSlot,
   Venue,
 } from "@/lib/types";
@@ -21,7 +23,9 @@ export interface TimetableDataState {
   slots: ScheduleSlot[];
   overrides: DayOverride[];
   impromptu: ImpromptuSession[];
+  tasks: CourseTask[];
   alerts: AlertItem[];
+  openDeskPublic: OpenDeskPublicItem[];
 }
 
 export function useTimetableData(): TimetableDataState {
@@ -36,7 +40,9 @@ export function useTimetableData(): TimetableDataState {
   const [slots, setSlots] = useState<ScheduleSlot[]>([]);
   const [overrides, setOverrides] = useState<DayOverride[]>([]);
   const [impromptu, setImpromptu] = useState<ImpromptuSession[]>([]);
+  const [tasks, setTasks] = useState<CourseTask[]>([]);
   const [alerts, setAlerts] = useState<AlertItem[]>([]);
+  const [openDeskPublic, setOpenDeskPublic] = useState<OpenDeskPublicItem[]>([]);
 
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
@@ -128,16 +134,52 @@ export function useTimetableData(): TimetableDataState {
       onErr
     );
 
+    const tasksQuery = query(
+      collection(db, "tasks"),
+      orderBy("dueDate", "asc"),
+      limit(60)
+    );
+    const unsubTasks = onSnapshot(
+      tasksQuery,
+      (snap) => {
+        setTasks(
+          snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<CourseTask, "id">),
+          }))
+        );
+      },
+      onErr
+    );
+
     const alertsQuery = query(
       collection(db, "alerts"),
       orderBy("createdAt", "desc"),
-      limit(40)
+      limit(50)
     );
     const unsubAlerts = onSnapshot(
       alertsQuery,
       (snap) => {
         setAlerts(
           snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AlertItem, "id">) }))
+        );
+      },
+      onErr
+    );
+
+    const openDeskQuery = query(
+      collection(db, "openDeskPublic"),
+      orderBy("createdAt", "desc"),
+      limit(60)
+    );
+    const unsubOpenDesk = onSnapshot(
+      openDeskQuery,
+      (snap) => {
+        setOpenDeskPublic(
+          snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<OpenDeskPublicItem, "id">),
+          }))
         );
       },
       onErr
@@ -150,7 +192,9 @@ export function useTimetableData(): TimetableDataState {
       unsubSlots();
       unsubOverrides();
       unsubImpromptu();
+      unsubTasks();
       unsubAlerts();
+      unsubOpenDesk();
     };
   }, []);
 
@@ -163,6 +207,8 @@ export function useTimetableData(): TimetableDataState {
     slots,
     overrides,
     impromptu,
+    tasks,
     alerts,
+    openDeskPublic,
   };
 }

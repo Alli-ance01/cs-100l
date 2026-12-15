@@ -7,7 +7,7 @@ service cloud.firestore {
         get(/databases/$(database)/documents/reps/$(request.auth.uid)).data.active == true;
     }
 
-    // Public read for timetable, venues, overrides, impromptu sessions, and alerts
+    // Public read for timetable, venues, tasks, overrides, impromptu sessions, announcements, and published OpenDesk board
     match /courses/{courseId} {
       allow read: if true;
       allow write: if isActiveRep();
@@ -33,15 +33,31 @@ service cloud.firestore {
       allow write: if isActiveRep();
     }
 
+    match /tasks/{taskId} {
+      allow read: if true;
+      allow write: if isActiveRep();
+    }
+
     match /alerts/{alertId} {
       allow read: if true;
-      // Written by Server Admin SDK (/api/alerts/publish)
+      // Written via Server Admin SDK (/api/alerts/publish & /api/tasks & /api/opendesk)
       allow write: if false;
+    }
+
+    // Publicly published (anonymized) OpenDesk Q&A / suggestions board
+    match /openDeskPublic/{itemId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // Raw/private OpenDesk submissions (contains tracking codes & optional sender names)
+    // Strictly private: ONLY accessible via Server Admin SDK routes
+    match /openDeskSubmissions/{subId} {
+      allow read, write: if false;
     }
 
     match /reps/{uid} {
       allow read: if request.auth != null && (request.auth.uid == uid || isActiveRep());
-      // Managed via Server Admin SDK (/api/reps)
       allow write: if false;
     }
 

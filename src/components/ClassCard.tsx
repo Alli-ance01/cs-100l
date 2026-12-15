@@ -2,13 +2,19 @@
 
 import {
   AlertCircle,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
+  ExternalLink,
   MapPin,
   Megaphone,
   Share2,
+  Video,
   XCircle,
 } from "lucide-react";
+import { useState } from "react";
+import { getPlatformLabel } from "@/lib/platforms";
 import { formatRelativeTime, formatTime12h } from "@/lib/time";
 import type { MergedClassSession, Venue } from "@/lib/types";
 import { buildWhatsAppShareUrl, formatWhatsAppAlert } from "@/lib/whatsapp";
@@ -24,11 +30,14 @@ export function ClassCard({
   isOngoing = false,
   onSelectVenue,
 }: ClassCardProps) {
+  const [copiedCode, setCopiedCode] = useState(false);
+
   const venueDisplay = session.customVenueName || session.venue?.name || "Venue TBA";
   const venueBadge = session.customVenueName || session.venue?.shortCode || venueDisplay;
   const originalVenueBadge = session.originalVenue?.shortCode || session.originalVenue?.name;
 
   const isCancelled = session.status === "cancelled";
+  const isVirtual = session.deliveryMode === "virtual" || Boolean(session.meetingUrl);
 
   const statusStyles: Record<
     MergedClassSession["status"],
@@ -39,6 +48,12 @@ export function ClassCard({
       bannerBg: "",
       bannerText: "",
       label: "",
+    },
+    virtual_link: {
+      border: "border-sky-500 border-2",
+      bannerBg: "bg-sky-600",
+      bannerText: "text-white",
+      label: `VIRTUAL LINK LIVE · ${getPlatformLabel(session.platform).toUpperCase()}`,
     },
     venue_changed: {
       border: "border-amber-400 border-2",
@@ -68,17 +83,17 @@ export function ClassCard({
       border: "border-violet-400 border-2",
       bannerBg: "bg-violet-600",
       bannerText: "text-white",
-      label: "IMPROMPTU SESSION",
+      label: isVirtual ? "VIRTUAL IMPROMPTU CLASS" : "IMPROMPTU SESSION",
     },
   };
 
   const style = statusStyles[session.status];
 
   const shareUrl =
-    session.status !== "normal"
+    session.status !== "normal" || session.meetingUrl
       ? buildWhatsAppShareUrl(
           formatWhatsAppAlert({
-            type: session.status,
+            type: session.status === "normal" ? "virtual_link" : session.status,
             courseCode: session.courseCode,
             courseTitle: session.courseTitle,
             dateISO: session.date,
@@ -88,6 +103,9 @@ export function ClassCard({
             newVenueName: venueDisplay,
             venueLandmark: session.venue?.landmarkNote,
             mapsUrl: session.venue?.mapsUrl,
+            platform: session.platform,
+            meetingUrl: session.meetingUrl,
+            meetingCode: session.meetingCode,
             reason: session.reason,
             impromptuTitle: session.impromptuTitle,
             repName: session.updatedByName || "Course Rep",
@@ -96,6 +114,17 @@ export function ClassCard({
           })
         )
       : "";
+
+  const handleCopyCode = async () => {
+    if (!session.meetingCode) return;
+    try {
+      await navigator.clipboard.writeText(session.meetingCode);
+      setCopiedCode(true);
+      setTimeout(() => setCopiedCode(false), 1800);
+    } catch {
+      // Ignore clipboard failure
+    }
+  };
 
   return (
     <article
@@ -108,6 +137,7 @@ export function ClassCard({
           <span className="inline-flex items-center gap-1.5">
             {session.status === "cancelled" && <XCircle className="h-4 w-4" />}
             {session.status === "venue_changed" && <AlertCircle className="h-4 w-4" />}
+            {session.status === "virtual_link" && <Video className="h-4 w-4" />}
             {session.status === "delayed" && <Clock className="h-4 w-4" />}
             {session.status === "lecturer_in_class" && <CheckCircle2 className="h-4 w-4" />}
             {session.status === "impromptu" && <Megaphone className="h-4 w-4" />}
@@ -145,6 +175,12 @@ export function ClassCard({
                   Now
                 </span>
               ) : null}
+              {isVirtual ? (
+                <span className="inline-flex items-center gap-1 rounded-md bg-sky-100 px-2 py-0.5 text-[10px] font-extrabold uppercase text-sky-900">
+                  <Video className="h-3 w-3" />
+                  {getPlatformLabel(session.platform)}
+                </span>
+              ) : null}
               <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase text-slate-600">
                 {session.sessionType}
               </span>
@@ -168,19 +204,63 @@ export function ClassCard({
             <p className="mt-0.5 text-xs font-medium text-slate-500">{session.lecturer}</p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => onSelectVenue(session.venue, session.customVenueName)}
-            className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition ${
-              session.status === "venue_changed"
-                ? "border-amber-400 bg-amber-50 text-amber-950 hover:bg-amber-100"
-                : "border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100"
-            }`}
-          >
-            <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-500" />
-            <span>{venueBadge}</span>
-          </button>
+          {!isVirtual ? (
+            <button
+              type="button"
+              onClick={() => onSelectVenue(session.venue, session.customVenueName)}
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                session.status === "venue_changed"
+                  ? "border-amber-400 bg-amber-50 text-amber-950 hover:bg-amber-100"
+                  : "border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100"
+              }`}
+            >
+              <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+              <span>{venueBadge}</span>
+            </button>
+          ) : null}
         </div>
+
+        {/* Virtual Class Join Strip */}
+        {isVirtual && !isCancelled ? (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50/70 p-2.5">
+            {session.meetingUrl ? (
+              <a
+                href={session.meetingUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-3.5 py-2 text-xs font-extrabold text-white transition hover:bg-sky-700"
+              >
+                <Video className="h-3.5 w-3.5" />
+                Join {getPlatformLabel(session.platform)}
+                <ExternalLink className="h-3 w-3 opacity-80" />
+              </a>
+            ) : (
+              <span className="text-xs font-semibold text-sky-900">
+                Virtual link will be posted before class starts.
+              </span>
+            )}
+
+            {session.meetingCode ? (
+              <button
+                type="button"
+                onClick={handleCopyCode}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-white px-2.5 py-1.5 font-mono text-[11px] font-bold text-sky-950 hover:bg-sky-100"
+              >
+                {copiedCode ? (
+                  <>
+                    <Check className="h-3 w-3 text-emerald-600" />
+                    Copied!
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3 w-3 text-sky-600" />
+                    {session.meetingCode}
+                  </>
+                )}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
 
         {session.reason ? (
           <p className="mt-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700">
@@ -188,11 +268,18 @@ export function ClassCard({
           </p>
         ) : null}
 
-        {session.updatedByName ? (
+        {session.updatedByName || shareUrl ? (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 text-[11px] font-medium text-slate-500">
             <span>
-              Updated by <strong className="text-slate-700">{session.updatedByName}</strong>
-              {session.updatedAt ? ` · ${formatRelativeTime(session.updatedAt)}` : ""}
+              {session.updatedByName ? (
+                <>
+                  Updated by{" "}
+                  <strong className="text-slate-700">{session.updatedByName}</strong>
+                  {session.updatedAt ? ` · ${formatRelativeTime(session.updatedAt)}` : ""}
+                </>
+              ) : (
+                "Official Schedule"
+              )}
             </span>
 
             {shareUrl ? (

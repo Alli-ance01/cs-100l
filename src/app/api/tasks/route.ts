@@ -1,0 +1,193 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { RepAuthError, verifyRepFromRequest } from "@/lib/firebase-admin";
+import { filterMatchingSubscriptions } from "@/lib/push-filter";
+import { formatHumanDate, formatTime12h, getLagosTodayISO } from "@/lib/time";
+import type {
+  AlertItem,
+  Course,
+  CourseTask,
+  PushSubscriptionRecord,
+} from "@/lib/types";
+import { configureVapid, sendHighUrgencyPush } from "@/lib/web-push-server";
+
+export const maxDuration = 30;
+
+const CreateTaskSchema = z.object({
+  courseId: z.string().min(1),
+  title: z.string().min(2).max(140),
+  kind: z.enum(["assignment", "lms_discussion", "activity", "quiz"]),
+  dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  dueTime: z.string().regex(/^\d{2}:\d{2}$/).default("23:59"),
+  linkUrl: z.string().url().optional(),
+  linkLabel: z.string().max(60).optional(),
+  instructions: z.string().min(2).max(1000),
+  pinned: z.boolean().optional(),
+  sendPush: z.boolean().default(true),
+});
+
+const DeleteTaskSchema = z.object({
+  id: z.string().min(1),
+});
+
+const KIND_LABELS: Record<CourseTask["kind"], string> = {
+  assignment: "Assignment",
+  lms_discussion: "LMS Discussion",
+  activity: "Class Activity",
+  quiz: "Quiz / Test",
+};
+
+export async function POST(req: Request) {
+  try {
+    const { rep, db } = await verifyRepFromRequest(req);
+    const body = await req.json();
+    const parsed = CreateTaskSchema.safeParse(body);
+
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: "Invalid task payload.", issues: parsed.error.issues },
+        { status: 400 }
+      );
+    }
+
+    const d = parsed.data;
+    const courseSnap = await db.collection("courses").doc(d.courseId).get();
+    const course = courseSnap.exists ? (courseSnap.data() as Course) : null;
+    const courseCode = course?.code || d.courseId.toUpperCase();
+    const nowISO = new Date().toISOString();
+    const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "").trim();
+
+    const taskData: Omit<CourseTask, "id"> = {
+      courseId: d.courseId,
+      courseCode,
+      title: d.title.trim(),
+      kind: d.kind,
+      dueDate: d.dueDate,
+      dueTime: d.dueTime,
+      ...(d.linkUrl ? { linkUrl: d.linkUrl.trim() } : {}),
+      ...(d.linkLabel ? { linkLabel: d.linkLabel.trim() } : {}),
+      instructions: d.instructions.trim(),
+      ...(d.pinned ? { pinned: true } : {}),
+      createdByUid: rep.uid,
+      createdByName: rep.name,
+      createdAt: nowISO,
+    };
+
+    const taskRef = await db.collection("tasks").add(taskData);
+
+    const kindLabel = KIND_LABELS[d.kind];
+    const headline = `${kindLabel}: ${courseCode} — ${taskData.title}`;
+    const duePretty = `${formatHumanDate(d.dueDate)} · ${formatTime12h(d.dueTime)} WAT`;
+    const details = `Due ${duePretty}\n${taskData.instructions}`;
+
+    const whatsappText = [
+      `📝 *NEW ${kindLabel.toUpperCase()} — ${courseCode}*`,
+      `*${taskData.title}*`,
+      `Deadline: ${duePretty}`,
+      taskData.instructions,
+      ...(taskData.linkUrl ? [`Portal / Link: ${taskData.linkUrl}`] : []),
+      `Posted by: ${rep.name} (CS 100L Rep)`,
+      ...(appUrl ? [`View Tasks: ${appUrl}/tasks`] : []),
+    ].join("\n");
+
+    let pushSentCount = 0;
+    let pushWarning = "";
+
+    if (d.sendPush) {
+      const vapid = configureVapid();
+      if (!vapid.ok) {
+        pushWarning = vapid.reason;
+      } else {
+        const subsSnap = await db.collection("pushSubscriptions").get();
+        const allSubs = subsSnap.docs.map((docSnap) => docSnap.data() as PushSubscriptionRecord);
+        const targets = filterMatchingSubscriptions(allSubs, d.courseId);
+
+        if (targets.length === 0) {
+          pushWarning = "No subscribed phones matched this course yet.";
+        } else {
+          const staleIds: string[] = [];
+          await Promise.all(
+            targets.map(async (sub) => {
+              const res = await sendHighUrgencyPush(
+                { endpoint: sub.endpoint, keys: sub.keys },
+                {
+                  title: headline,
+                  body: `Due ${duePretty} · ${taskData.instructions.slice(0, 110)}`,
+                  url: "/tasks",
+                  tag: `cs100l-task-${taskRef.id}`,
+                  urgent: true,
+                }
+              );
+              if (res.ok) {
+                pushSentCount += 1;
+              } else if (res.statusCode === 404 || res.statusCode === 410) {
+                staleIds.push(sub.id);
+              }
+            })
+          );
+
+          if (staleIds.length > 0) {
+            const batch = db.batch();
+            staleIds.forEach((id) => batch.delete(db.collection("pushSubscriptions").doc(id)));
+            await batch.commit();
+          }
+        }
+      }
+    }
+
+    const alertData: Omit<AlertItem, "id"> = {
+      date: getLagosTodayISO(),
+      courseId: d.courseId,
+      courseCode,
+      type: "task",
+      headline,
+      details,
+      ...(taskData.linkUrl ? { linkUrl: taskData.linkUrl } : {}),
+      ...(taskData.linkLabel
+        ? { linkLabel: taskData.linkLabel }
+        : taskData.linkUrl
+        ? { linkLabel: "Open Portal" }
+        : {}),
+      whatsappText,
+      createdByUid: rep.uid,
+      createdByName: rep.name,
+      createdByRole: rep.role,
+      createdAt: nowISO,
+      pushSentCount,
+    };
+
+    await db.collection("alerts").add(alertData);
+
+    return NextResponse.json({
+      ok: true,
+      task: { id: taskRef.id, ...taskData },
+      pushSentCount,
+      pushWarning: pushWarning || undefined,
+      whatsappText,
+    });
+  } catch (err) {
+    if (err instanceof RepAuthError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
+    console.error("POST /api/tasks error:", err);
+    return NextResponse.json({ error: "Failed to publish task." }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: Request) {
+  try {
+    const { db } = await verifyRepFromRequest(req);
+    const body = await req.json();
+    const parsed = DeleteTaskSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Invalid task id." }, { status: 400 });
+    }
+    await db.collection("tasks").doc(parsed.data.id).delete();
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    if (err instanceof RepAuthError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
+    return NextResponse.json({ error: "Failed to delete task." }, { status: 500 });
+  }
+}

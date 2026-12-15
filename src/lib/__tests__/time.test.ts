@@ -4,6 +4,7 @@ import {
   formatDurationMinutes,
   formatTime12h,
   getDayOfWeekFromISO,
+  getTaskDueState,
   resolveMergedDaySchedule,
   selectNowOrNextSession,
 } from "../time";
@@ -123,5 +124,17 @@ describe("time & schedule resolution", () => {
     expect(next.kind).toBe("next");
     expect(next.session?.courseCode).toBe("GES 101");
     expect(next.minutesDelta).toBe(90);
+  });
+
+  it("computes WAT deadline countdown states for assignments & LMS tasks", () => {
+    const now = new Date("2026-12-14T12:00:00+01:00");
+    const urgent = getTaskDueState("2026-12-14", "16:30", now);
+    expect(urgent.overdue).toBe(false);
+    expect(urgent.urgent).toBe(true);
+    expect(urgent.label).toBe("Due in 4h 30m");
+
+    const overdue = getTaskDueState("2026-12-13", "23:59", now);
+    expect(overdue.overdue).toBe(true);
+    expect(overdue.label).toBe("Past due");
   });
 });

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { RepAuthError, verifyRepFromRequest } from "@/lib/firebase-admin";
+import { getPlatformLabel } from "@/lib/platforms";
 import { filterMatchingSubscriptions } from "@/lib/push-filter";
 import { getLagosTodayISO } from "@/lib/time";
 import type {
@@ -10,11 +11,21 @@ import type {
   PushSubscriptionRecord,
   ScheduleSlot,
   Venue,
+  VirtualPlatform,
 } from "@/lib/types";
 import { configureVapid, sendHighUrgencyPush } from "@/lib/web-push-server";
 import { formatWhatsAppAlert } from "@/lib/whatsapp";
 
 export const maxDuration = 30;
+
+const PlatformEnum = z.enum([
+  "zoom",
+  "google_meet",
+  "ui_lms",
+  "telegram",
+  "teams",
+  "other",
+]);
 
 const PublishSchema = z.discriminatedUnion("mode", [
   z.object({
@@ -24,12 +35,17 @@ const PublishSchema = z.discriminatedUnion("mode", [
     status: z.enum([
       "normal",
       "venue_changed",
+      "virtual_link",
       "cancelled",
       "delayed",
       "lecturer_in_class",
     ]),
     newVenueId: z.string().optional(),
     customVenueName: z.string().max(120).optional(),
+    deliveryMode: z.enum(["virtual", "physical"]).optional(),
+    platform: PlatformEnum.optional(),
+    meetingUrl: z.string().url().optional(),
+    meetingCode: z.string().max(120).optional(),
     newStartTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
     newEndTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
     reason: z.string().max(240).optional(),
@@ -43,6 +59,10 @@ const PublishSchema = z.discriminatedUnion("mode", [
     kind: z.enum(["class", "test", "tutorial"]),
     startTime: z.string().regex(/^\d{2}:\d{2}$/),
     endTime: z.string().regex(/^\d{2}:\d{2}$/),
+    deliveryMode: z.enum(["virtual", "physical"]).optional(),
+    platform: PlatformEnum.optional(),
+    meetingUrl: z.string().url().optional(),
+    meetingCode: z.string().max(120).optional(),
     venueId: z.string().optional(),
     customVenueName: z.string().max(120).optional(),
     note: z.string().max(240).optional(),
@@ -52,11 +72,23 @@ const PublishSchema = z.discriminatedUnion("mode", [
     mode: z.literal("general"),
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     headline: z.string().min(3).max(120),
-    details: z.string().min(3).max(400),
+    details: z.string().min(3).max(1200),
     courseId: z.string().optional(),
+    pinned: z.boolean().optional(),
+    linkUrl: z.string().url().optional(),
+    linkLabel: z.string().max(60).optional(),
     sendPush: z.boolean().default(true),
   }),
 ]);
+
+const PatchAlertSchema = z.object({
+  id: z.string().min(1),
+  pinned: z.boolean(),
+});
+
+const DeleteAlertSchema = z.object({
+  id: z.string().min(1),
+});
 
 export async function POST(req: Request) {
   try {
@@ -90,6 +122,12 @@ export async function POST(req: Request) {
     let endTime = "";
     let reason = "";
     let impromptuTitle = "";
+    let platform: VirtualPlatform | undefined;
+    let meetingUrl = "";
+    let meetingCode = "";
+    let pinned = false;
+    let linkUrl = "";
+    let linkLabel = "";
 
     if (data.mode === "override") {
       const slotSnap = await db.collection("scheduleSlots").doc(data.slotId).get();
@@ -101,20 +139,29 @@ export async function POST(req: Request) {
 
       const [courseSnap, defaultVenueSnap, newVenueSnap] = await Promise.all([
         db.collection("courses").doc(slot.courseId).get(),
-        db.collection("venues").doc(slot.defaultVenueId).get(),
-        data.newVenueId ? db.collection("venues").doc(data.newVenueId).get() : Promise.resolve(null),
+        slot.defaultVenueId
+          ? db.collection("venues").doc(slot.defaultVenueId).get()
+          : Promise.resolve(null),
+        data.newVenueId
+          ? db.collection("venues").doc(data.newVenueId).get()
+          : Promise.resolve(null),
       ]);
 
       const course = courseSnap.exists ? (courseSnap.data() as Course) : null;
-      const defaultVenue = defaultVenueSnap.exists ? (defaultVenueSnap.data() as Venue) : null;
+      const defaultVenue = defaultVenueSnap?.exists
+        ? (defaultVenueSnap.data() as Venue)
+        : null;
       const newVenue = newVenueSnap?.exists ? (newVenueSnap.data() as Venue) : null;
 
       courseCode = course?.code || slot.courseId.toUpperCase();
       courseTitle = course?.title || "";
-      oldVenueName = defaultVenue?.name || slot.defaultVenueId;
+      oldVenueName = defaultVenue?.name || slot.defaultVenueId || "";
       startTime = data.newStartTime || slot.startTime;
       endTime = data.newEndTime || slot.endTime;
       reason = data.reason?.trim() || "";
+      platform = data.platform || slot.platform;
+      meetingUrl = data.meetingUrl?.trim() || slot.meetingUrl || "";
+      meetingCode = data.meetingCode?.trim() || slot.meetingCode || "";
 
       const overrideId = `${dateISO}_${slot.id}`;
       const overrideRef = db.collection("dayOverrides").doc(overrideId);
@@ -126,7 +173,7 @@ export async function POST(req: Request) {
         venueLandmark = defaultVenue?.landmarkNote || "";
         mapsUrl = defaultVenue?.mapsUrl || "";
         headline = `${courseCode} restored to normal schedule`;
-        details = `Venue: ${oldVenueName} (${startTime}–${endTime})`;
+        details = `${startTime}–${endTime}${oldVenueName ? ` at ${oldVenueName}` : ""}`;
       } else {
         await overrideRef.set({
           date: dateISO,
@@ -135,6 +182,13 @@ export async function POST(req: Request) {
           status: data.status,
           newVenueId: data.newVenueId || null,
           customVenueName: data.customVenueName?.trim() || null,
+          deliveryMode:
+            data.status === "virtual_link"
+              ? "virtual"
+              : data.deliveryMode || slot.deliveryMode || "physical",
+          platform: platform || null,
+          meetingUrl: meetingUrl || null,
+          meetingCode: meetingCode || null,
           newStartTime: data.newStartTime || null,
           newEndTime: data.newEndTime || null,
           reason: reason || null,
@@ -146,7 +200,15 @@ export async function POST(req: Request) {
 
         alertType = data.status;
 
-        if (data.status === "venue_changed") {
+        if (data.status === "virtual_link") {
+          const pLabel = getPlatformLabel(platform);
+          linkUrl = meetingUrl;
+          linkLabel = `Join ${pLabel}`;
+          headline = `Virtual Link Live: ${courseCode} (${pLabel})`;
+          details = `${pLabel} link posted for ${startTime}–${endTime}${
+            meetingCode ? ` · ${meetingCode}` : ""
+          }${reason ? ` · ${reason}` : ""}`;
+        } else if (data.status === "venue_changed") {
           venueName = data.customVenueName?.trim() || newVenue?.name || oldVenueName;
           venueLandmark = newVenue?.landmarkNote || "";
           mapsUrl = newVenue?.mapsUrl || "";
@@ -160,13 +222,19 @@ export async function POST(req: Request) {
           venueLandmark = (newVenue || defaultVenue)?.landmarkNote || "";
           mapsUrl = (newVenue || defaultVenue)?.mapsUrl || "";
           headline = `Time Rescheduled: ${courseCode} (${startTime}–${endTime})`;
-          details = `Updated time: ${startTime}–${endTime} at ${venueName}${reason ? ` · ${reason}` : ""}`;
+          details = `Updated time: ${startTime}–${endTime}${
+            meetingUrl ? ` (${getPlatformLabel(platform)})` : venueName ? ` at ${venueName}` : ""
+          }${reason ? ` · ${reason}` : ""}`;
         } else if (data.status === "lecturer_in_class") {
           venueName = data.customVenueName?.trim() || newVenue?.name || oldVenueName;
           venueLandmark = (newVenue || defaultVenue)?.landmarkNote || "";
           mapsUrl = (newVenue || defaultVenue)?.mapsUrl || "";
+          linkUrl = meetingUrl;
+          linkLabel = meetingUrl ? `Join ${getPlatformLabel(platform)}` : "";
           headline = `Lecturer in Class: ${courseCode}`;
-          details = `Class is starting now at ${venueName}.`;
+          details = meetingUrl
+            ? `Live now on ${getPlatformLabel(platform)}. Tap to join!`
+            : `Class is starting now at ${venueName}.`;
         }
       }
     } else if (data.mode === "impromptu") {
@@ -185,9 +253,18 @@ export async function POST(req: Request) {
       endTime = data.endTime;
       reason = data.note?.trim() || "";
       impromptuTitle = data.title.trim();
-      venueName = data.customVenueName?.trim() || venue?.name || "TBA";
-      venueLandmark = venue?.landmarkNote || "";
-      mapsUrl = venue?.mapsUrl || "";
+      platform = data.platform;
+      meetingUrl = data.meetingUrl?.trim() || "";
+      meetingCode = data.meetingCode?.trim() || "";
+      const isVirtual = data.deliveryMode === "virtual" || Boolean(meetingUrl);
+
+      venueName = isVirtual
+        ? getPlatformLabel(platform)
+        : data.customVenueName?.trim() || venue?.name || "TBA";
+      venueLandmark = isVirtual ? "" : venue?.landmarkNote || "";
+      mapsUrl = isVirtual ? "" : venue?.mapsUrl || "";
+      linkUrl = meetingUrl;
+      linkLabel = meetingUrl ? `Join ${getPlatformLabel(platform)}` : "";
 
       await db.collection("impromptuSessions").add({
         date: dateISO,
@@ -196,8 +273,12 @@ export async function POST(req: Request) {
         kind: data.kind,
         startTime,
         endTime,
-        venueId: data.venueId || null,
-        customVenueName: data.customVenueName?.trim() || null,
+        deliveryMode: isVirtual ? "virtual" : "physical",
+        platform: platform || null,
+        meetingUrl: meetingUrl || null,
+        meetingCode: meetingCode || null,
+        venueId: isVirtual ? null : data.venueId || null,
+        customVenueName: isVirtual ? null : data.customVenueName?.trim() || null,
         note: reason || null,
         updatedByUid: rep.uid,
         updatedByName: rep.name,
@@ -206,13 +287,18 @@ export async function POST(req: Request) {
       });
 
       alertType = "impromptu";
-      headline = `Impromptu ${data.kind.toUpperCase()}: ${courseCode} — ${impromptuTitle}`;
-      details = `${startTime}–${endTime} at ${venueName}${reason ? ` · ${reason}` : ""}`;
+      headline = `${isVirtual ? "Virtual" : "Impromptu"} ${data.kind.toUpperCase()}: ${courseCode} — ${impromptuTitle}`;
+      details = `${startTime}–${endTime} · ${venueName}${meetingCode ? ` (${meetingCode})` : ""}${
+        reason ? ` · ${reason}` : ""
+      }`;
     } else {
       // General announcement broadcast
       alertType = "general";
       headline = data.headline.trim();
       details = data.details.trim();
+      pinned = Boolean(data.pinned);
+      linkUrl = data.linkUrl?.trim() || "";
+      linkLabel = data.linkLabel?.trim() || (linkUrl ? "Open Link" : "");
       courseId = data.courseId || "";
       if (courseId) {
         const courseSnap = await db.collection("courses").doc(courseId).get();
@@ -229,6 +315,7 @@ export async function POST(req: Request) {
         ? [
             `📣 *${headline.toUpperCase()}*`,
             details,
+            ...(linkUrl ? [`Link: ${linkUrl}`] : []),
             `Updated by: ${rep.name} (CS 100L Rep)`,
             ...(appUrl ? [`Live tracker: ${appUrl}`] : []),
           ].join("\n")
@@ -243,6 +330,9 @@ export async function POST(req: Request) {
             newVenueName: venueName || undefined,
             venueLandmark: venueLandmark || undefined,
             mapsUrl: mapsUrl || undefined,
+            platform,
+            meetingUrl: meetingUrl || undefined,
+            meetingCode: meetingCode || undefined,
             reason: reason || undefined,
             impromptuTitle: impromptuTitle || undefined,
             repName: rep.name,
@@ -265,7 +355,7 @@ export async function POST(req: Request) {
 
         if (targets.length === 0) {
           pushWarning =
-            "No subscribed phones matched this update yet. Remind classmates to tap 'Enable Instant Alerts'.";
+            "No subscribed phones matched this update yet. Remind classmates to tap 'Enable Alerts'.";
         } else {
           const pushPayload = {
             title: headline,
@@ -274,6 +364,7 @@ export async function POST(req: Request) {
             tag: `cs100l-${courseId || "all"}-${alertType}-${Date.now()}`,
             urgent:
               alertType === "venue_changed" ||
+              alertType === "virtual_link" ||
               alertType === "cancelled" ||
               alertType === "impromptu" ||
               alertType === "general",
@@ -320,6 +411,9 @@ export async function POST(req: Request) {
       type: alertType,
       headline,
       details,
+      ...(pinned ? { pinned: true } : {}),
+      ...(linkUrl ? { linkUrl } : {}),
+      ...(linkLabel ? { linkLabel } : {}),
       ...(venueName ? { venueName } : {}),
       ...(venueLandmark ? { venueLandmark } : {}),
       ...(mapsUrl ? { mapsUrl } : {}),
@@ -348,5 +442,43 @@ export async function POST(req: Request) {
     console.error("POST /api/alerts/publish error:", err);
     const message = err instanceof Error ? err.message : "Failed to publish update.";
     return NextResponse.json({ error: message }, { status: 500 });
+  }
+}
+
+export async function PATCH(req: Request) {
+  try {
+    const { db } = await verifyRepFromRequest(req);
+    const body = await req.json();
+    const parsed = PatchAlertSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+    }
+    await db.collection("alerts").doc(parsed.data.id).update({
+      pinned: parsed.data.pinned,
+    });
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    if (err instanceof RepAuthError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
+    return NextResponse.json({ error: "Failed to update announcement." }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: Request) {
+  try {
+    const { db } = await verifyRepFromRequest(req);
+    const body = await req.json();
+    const parsed = DeleteAlertSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+    }
+    await db.collection("alerts").doc(parsed.data.id).delete();
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    if (err instanceof RepAuthError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
+    return NextResponse.json({ error: "Failed to delete announcement." }, { status: 500 });
   }
 }

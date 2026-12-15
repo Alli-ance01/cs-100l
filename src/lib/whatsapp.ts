@@ -1,5 +1,6 @@
+import { getPlatformLabel } from "./platforms";
 import { formatHumanDate, formatTime12h } from "./time";
-import type { AlertType } from "./types";
+import type { AlertType, VirtualPlatform } from "./types";
 
 export interface WhatsAppAlertInput {
   type: AlertType;
@@ -12,6 +13,9 @@ export interface WhatsAppAlertInput {
   newVenueName?: string;
   venueLandmark?: string;
   mapsUrl?: string;
+  platform?: VirtualPlatform;
+  meetingUrl?: string;
+  meetingCode?: string;
   reason?: string;
   impromptuTitle?: string;
   repName: string;
@@ -20,12 +24,15 @@ export interface WhatsAppAlertInput {
 
 const HEADERS: Record<AlertType, string> = {
   venue_changed: "🚨 *VENUE CHANGED*",
+  virtual_link: "💻 *VIRTUAL CLASS LINK*",
   cancelled: "⛔ *CLASS CANCELLED*",
   delayed: "⏰ *TIME RESCHEDULED*",
   lecturer_in_class: "✅ *LECTURER IN CLASS*",
   impromptu: "📢 *IMPROMPTU CLASS / TEST*",
   reverted: "🔄 *SCHEDULE RESTORED*",
-  general: "📣 *CLASS UPDATE*",
+  task: "📝 *NEW TASK / ASSIGNMENT*",
+  opendesk: "💬 *OPENDESK RESPONSE*",
+  general: "📣 *CLASS ANNOUNCEMENT*",
 };
 
 export function formatWhatsAppAlert(input: WhatsAppAlertInput): string {
@@ -45,17 +52,23 @@ export function formatWhatsAppAlert(input: WhatsAppAlertInput): string {
     )} – ${formatTime12h(input.endTime)}`
   );
 
-  if (input.type === "venue_changed" && input.oldVenueName && input.newVenueName) {
+  if (input.meetingUrl) {
+    lines.push(`Platform: *${getPlatformLabel(input.platform)}*`);
+    lines.push(`Join Link: ${input.meetingUrl}`);
+    if (input.meetingCode) {
+      lines.push(`ID / Passcode: ${input.meetingCode}`);
+    }
+  } else if (input.type === "venue_changed" && input.oldVenueName && input.newVenueName) {
     lines.push(`Venue: ~${input.oldVenueName}~ → *${input.newVenueName}*`);
   } else if (input.newVenueName) {
     lines.push(`Venue: *${input.newVenueName}*`);
   }
 
-  if (input.venueLandmark) {
+  if (input.venueLandmark && !input.meetingUrl) {
     lines.push(`Landmark: ${input.venueLandmark}`);
   }
 
-  if (input.mapsUrl) {
+  if (input.mapsUrl && !input.meetingUrl) {
     lines.push(`Map: ${input.mapsUrl}`);
   }
 

@@ -1,5 +1,5 @@
-const CACHE_NAME = "cs100l-shell-v3";
-const SHELL_URLS = ["/", "/updates", "/venues", "/manifest.json"];
+const CACHE_NAME = "cs100l-shell-v4";
+const SHELL_URLS = ["/", "/tasks", "/updates", "/opendesk", "/venues", "/manifest.json"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
