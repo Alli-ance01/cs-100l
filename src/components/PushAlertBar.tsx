@@ -6,37 +6,24 @@ import { InstallAppModal, type InstallPlatform } from "@/components/InstallAppMo
 import { useToast } from "@/components/ToastProvider";
 import { Toggle } from "@/components/ui/Toggle";
 import { getFriendlyErrorMessage } from "@/lib/errors";
+import {
+  detectDevicePushStatus,
+  detectInstallPlatformFromUA,
+  getDeferredInstallPrompt,
+  isRunningStandalone,
+  PUSH_UPDATED_EVENT,
+  subscribeDeviceToPush,
+  subscribeInstallPrompt,
+  triggerNativeInstall,
+  unsubscribeDeviceFromPush,
+  type BeforeInstallPromptEvent,
+  type PushDeviceStatus,
+} from "@/lib/push-client";
 
 interface PushAlertBarProps {
   selectedCourseIds: string[] | null;
   totalCoursesCount: number;
   onOpenFilter: () => void;
-}
-
-interface BeforeInstallPromptEvent extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
-}
-
-function urlBase64ToUint8Array(base64String: string): Uint8Array {
-  const cleaned = base64String.trim().replace(/^["']|["']$/g, "");
-  const padding = "=".repeat((4 - (cleaned.length % 4)) % 4);
-  const base64 = (cleaned + padding).replace(/-/g, "+").replace(/_/g, "/");
-  const rawData = window.atob(base64);
-  const outputArray = new Uint8Array(rawData.length);
-  for (let i = 0; i < rawData.length; ++i) {
-    outputArray[i] = rawData.charCodeAt(i);
-  }
-  return outputArray;
-}
-
-function detectPlatform(): InstallPlatform {
-  if (typeof window === "undefined") return "desktop";
-  const ua = window.navigator.userAgent;
-  if (/iPad|iPhone|iPod/.test(ua)) return "ios";
-  if (/SamsungBrowser/i.test(ua)) return "samsung";
-  if (/Android/i.test(ua)) return "android";
-  return "desktop";
 }
 
 export function PushAlertBar({
@@ -45,9 +32,7 @@ export function PushAlertBar({
   onOpenFilter,
 }: PushAlertBarProps) {
   const toast = useToast();
-  const [status, setStatus] = useState<
-    "checking" | "unsupported" | "ios_install" | "prompt" | "enabled" | "denied"
-  >("checking");
+  const [status, setStatus] = useState<PushDeviceStatus>("checking");
   const [busy, setBusy] = useState(false);
   const [isStandalone, setIsStandalone] = useState(true);
   const [platform, setPlatform] = useState<InstallPlatform>("desktop");
@@ -62,173 +47,74 @@ export function PushAlertBar({
   }, [selectedCourseIds]);
 
   useEffect(() => {
-    const onBeforeInstall = (e: Event) => {
-      e.preventDefault();
-      setInstallPrompt(e as BeforeInstallPromptEvent);
-    };
-    const onAppInstalled = () => {
-      setInstallPrompt(null);
-      setIsStandalone(true);
-    };
-    window.addEventListener("beforeinstallprompt", onBeforeInstall);
-    window.addEventListener("appinstalled", onAppInstalled);
-    return () => {
-      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
-      window.removeEventListener("appinstalled", onAppInstalled);
-    };
-  }, []);
-
-  useEffect(() => {
     let cancelled = false;
 
-    async function detectPushStatus() {
+    const refresh = async (syncExisting: boolean) => {
       if (typeof window === "undefined") return;
-
-      const detectedPlatform = detectPlatform();
-      const standalone =
-        window.matchMedia("(display-mode: standalone)").matches ||
-        ("standalone" in window.navigator &&
-          (window.navigator as Navigator & { standalone?: boolean }).standalone === true);
-
+      const detectedPlatform = detectInstallPlatformFromUA(window.navigator.userAgent);
+      const standalone = isRunningStandalone();
       if (!cancelled) {
         setPlatform(detectedPlatform);
         setIsStandalone(standalone);
+        setInstallPrompt(getDeferredInstallPrompt());
       }
+      const nextStatus = await detectDevicePushStatus(courseIdsRef.current, syncExisting);
+      if (!cancelled) setStatus(nextStatus);
+    };
 
-      if (detectedPlatform === "ios" && !standalone) {
-        if (!cancelled) setStatus("ios_install");
-        return;
+    void refresh(true);
+
+    const unsubInstall = subscribeInstallPrompt((ev) => {
+      if (!cancelled) {
+        setInstallPrompt(ev);
+        if (!ev && isRunningStandalone()) setIsStandalone(true);
       }
+    });
 
-      if (
-        !("serviceWorker" in navigator) ||
-        !("PushManager" in window) ||
-        !("Notification" in window)
-      ) {
-        if (!cancelled) setStatus("unsupported");
-        return;
-      }
+    const onPushUpdated = () => {
+      void refresh(false);
+    };
+    window.addEventListener(PUSH_UPDATED_EVENT, onPushUpdated);
 
-      if (Notification.permission === "denied") {
-        if (!cancelled) setStatus("denied");
-        return;
-      }
-
-      try {
-        let reg = await navigator.serviceWorker.getRegistration("/");
-        if (!reg) {
-          reg = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
-        }
-        const sub = await reg.pushManager.getSubscription();
-        if (sub) {
-          await fetch("/api/push/subscribe", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              subscription: sub.toJSON(),
-              courseIds: courseIdsRef.current,
-            }),
-          }).catch(() => undefined);
-
-          if (!cancelled) setStatus("enabled");
-        } else if (!cancelled) {
-          setStatus("prompt");
-        }
-      } catch {
-        if (!cancelled) setStatus("prompt");
-      }
-    }
-
-    void detectPushStatus();
     return () => {
       cancelled = true;
+      unsubInstall();
+      window.removeEventListener(PUSH_UPDATED_EVENT, onPushUpdated);
     };
   }, []);
 
   const handleToggleAlerts = async (turnOn: boolean) => {
-    if (turnOn) {
-      const vapidKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-      if (!vapidKey) {
-        toast.error("Push alerts are not configured on this server yet.");
-        return;
-      }
-
-      setBusy(true);
-      try {
-        const perm = await Notification.requestPermission();
-        if (perm !== "granted") {
-          setStatus("denied");
+    setBusy(true);
+    try {
+      if (turnOn) {
+        const res = await subscribeDeviceToPush(selectedCourseIds);
+        setStatus(res.status);
+        if (res.status === "enabled") {
+          toast.success("Instant alerts enabled on this device!");
+        } else {
           toast.error("Notifications were blocked. Enable them in browser settings.");
-          return;
         }
-
-        let reg = await navigator.serviceWorker.getRegistration("/");
-        if (!reg) {
-          reg = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
-        }
-        await navigator.serviceWorker.ready;
-
-        const existing = await reg.pushManager.getSubscription();
-        if (existing) {
-          await existing.unsubscribe().catch(() => undefined);
-        }
-
-        const subscription = await reg.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(vapidKey) as BufferSource,
-        });
-
-        const res = await fetch("/api/push/subscribe", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            subscription: subscription.toJSON(),
-            courseIds: selectedCourseIds,
-          }),
-        });
-
-        if (!res.ok) {
-          await subscription.unsubscribe().catch(() => undefined);
-          const raw = await res.text();
-          const json = raw ? JSON.parse(raw) : {};
-          throw new Error(json.error || "Could not enable alerts on this device.");
-        }
-
-        setStatus("enabled");
-        toast.success("Instant alerts enabled on this device!");
-      } catch (err) {
-        toast.error(getFriendlyErrorMessage(err, "Failed to enable push alerts."));
-      } finally {
-        setBusy(false);
-      }
-    } else {
-      setBusy(true);
-      try {
-        const reg = await navigator.serviceWorker.ready;
-        const sub = await reg.pushManager.getSubscription();
-        if (sub) {
-          await fetch("/api/push/subscribe", {
-            method: "DELETE",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ endpoint: sub.endpoint }),
-          });
-          await sub.unsubscribe();
-        }
+      } else {
+        await unsubscribeDeviceFromPush();
         setStatus("prompt");
         toast.info("Instant alerts paused on this device.");
-      } catch (err) {
-        toast.error(getFriendlyErrorMessage(err, "Failed to pause push alerts."));
-      } finally {
-        setBusy(false);
       }
+    } catch (err) {
+      toast.error(
+        getFriendlyErrorMessage(
+          err,
+          turnOn ? "Failed to enable push alerts." : "Failed to pause push alerts."
+        )
+      );
+    } finally {
+      setBusy(false);
     }
   };
 
   const handleInstallClick = async () => {
     if (installPrompt) {
-      await installPrompt.prompt();
-      const choice = await installPrompt.userChoice;
-      if (choice.outcome === "accepted") {
+      const outcome = await triggerNativeInstall();
+      if (outcome === "accepted") {
         setInstallPrompt(null);
         setIsStandalone(true);
         toast.success("CSDesk installed to your home screen!");
@@ -266,7 +152,7 @@ export function PushAlertBar({
             <button
               type="button"
               onClick={handleInstallClick}
-              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-bold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              className="inline-flex items-center gap-1 rounded-xl border border-slate-200/80 bg-slate-50/80 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 active:scale-95 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-200 dark:hover:bg-white/[0.08]"
               title="Install CSDesk to Home Screen"
             >
               <Download className="h-3.5 w-3.5 text-amber-500" />
@@ -282,7 +168,7 @@ export function PushAlertBar({
             <button
               type="button"
               onClick={() => setInstallModalOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-extrabold text-slate-950 transition hover:bg-amber-300"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950 transition hover:bg-amber-300 active:scale-95"
             >
               <Smartphone className="h-3.5 w-3.5" />
               Install for Alerts
@@ -290,7 +176,7 @@ export function PushAlertBar({
           ) : null}
 
           {status === "prompt" || status === "enabled" ? (
-            <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-800/70">
+            <div className="flex items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-2.5 py-1.5 dark:border-white/10 dark:bg-white/[0.04]">
               <Bell
                 className={`h-3.5 w-3.5 ${
                   status === "enabled"
@@ -298,7 +184,7 @@ export function PushAlertBar({
                     : "text-slate-400"
                 }`}
               />
-              <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
+              <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
                 Alerts
               </span>
               <Toggle

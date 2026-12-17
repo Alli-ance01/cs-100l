@@ -11,6 +11,7 @@ import { NowNextCard } from "@/components/NowNextCard";
 import { PushAlertBar } from "@/components/PushAlertBar";
 import { SkeletonList } from "@/components/ui/SkeletonList";
 import { VenueSheet } from "@/components/VenueSheet";
+import { WelcomeOnboardingModal } from "@/components/WelcomeOnboardingModal";
 import { useCourseFilter } from "@/hooks/useCourseFilter";
 import { useTimetableData } from "@/hooks/useTimetableData";
 import { useUnreadAlerts } from "@/hooks/useUnreadAlerts";
@@ -377,6 +378,12 @@ export default function HomePage() {
         selectedCourseIds={selectedCourseIds}
         onChange={updateFilter}
         onClose={() => setFilterOpen(false)}
+      />
+
+      <WelcomeOnboardingModal
+        courses={data.courses}
+        selectedCourseIds={selectedCourseIds}
+        onChangeCourses={updateFilter}
       />
     </AppShell>
   );
