@@ -122,7 +122,7 @@ a {
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 
@@ -133,7 +133,7 @@ a {
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: none;
   }
 }
 
@@ -144,7 +144,7 @@ a {
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: none;
   }
 }
 
@@ -157,20 +157,21 @@ a {
   }
 }
 
+/* Use backwards (not both) so no lingering transform traps position:fixed modals */
 .animate-page-enter {
-  animation: csPageEnter 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: csPageEnter 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .animate-mode-enter {
-  animation: csModeEnter 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: csModeEnter 280ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .animate-modal-enter {
-  animation: csModalEnter 210ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: csModalEnter 210ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .animate-backdrop-enter {
-  animation: csBackdropEnter 180ms ease-out both;
+  animation: csBackdropEnter 180ms ease-out backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
