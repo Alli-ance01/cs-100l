@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/AppShell";
+import { CbtPortalCard } from "@/components/CbtPortalCard";
 import { FirebaseSetupBanner } from "@/components/FirebaseSetupBanner";
 import { ResourcePreviewModal } from "@/components/ResourcePreviewModal";
 import { SkeletonList } from "@/components/ui/SkeletonList";
@@ -311,10 +312,13 @@ export default function ResourcesPage() {
         <div key={selectedCourseId || "grid"} className="animate-page-enter">
         {/* VIEW A: COURSE GRID (when no course chosen & not searching) */}
         {!selectedCourseId && !searchQuery ? (
-          data.loading ? (
-            <SkeletonList count={4} />
-          ) : (
-            <div className="space-y-6">
+          <div className="space-y-5">
+            <CbtPortalCard />
+
+            {data.loading ? (
+              <SkeletonList count={4} />
+            ) : (
+              <div className="space-y-6">
               {data.courses.length === 0 ? (
                 <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center dark:border-slate-800 dark:bg-slate-900">
                   <BookOpen className="mx-auto h-8 w-8 text-slate-300 dark:text-slate-700" />
@@ -370,8 +374,9 @@ export default function ResourcesPage() {
                   </div>
                 </section>
               ) : null}
-            </div>
-          )
+              </div>
+            )}
+          </div>
         ) : (
           /* VIEW B: INSIDE A SUBJECT OR SEARCH RESULTS */
           <div className="space-y-3.5">

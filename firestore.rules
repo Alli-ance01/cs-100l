@@ -42,7 +42,7 @@ service cloud.firestore {
       allow read: if true;
       allow write: if isActiveRep();
     }
-
+  
     match /tasks/{taskId} {
       allow read: if true;
       allow write: if isActiveRep();
