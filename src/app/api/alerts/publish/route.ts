@@ -1,3 +1,4 @@
+import { FieldValue } from "firebase-admin/firestore";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { RepAuthError, verifyRepFromRequest } from "@/lib/firebase-admin";
@@ -83,7 +84,12 @@ const PublishSchema = z.discriminatedUnion("mode", [
 
 const PatchAlertSchema = z.object({
   id: z.string().min(1),
-  pinned: z.boolean(),
+  pinned: z.boolean().optional(),
+  headline: z.string().min(3).max(120).optional(),
+  details: z.string().min(3).max(1200).optional(),
+  courseId: z.string().optional(),
+  linkUrl: z.union([z.string().url(), z.literal("")]).optional(),
+  linkLabel: z.string().max(60).optional(),
 });
 
 const DeleteAlertSchema = z.object({
@@ -447,20 +453,71 @@ export async function POST(req: Request) {
 
 export async function PATCH(req: Request) {
   try {
-    const { db } = await verifyRepFromRequest(req);
+    const { rep, db } = await verifyRepFromRequest(req);
     const body = await req.json();
     const parsed = PatchAlertSchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+      return NextResponse.json(
+        { error: "Invalid announcement update.", issues: parsed.error.issues },
+        { status: 400 }
+      );
     }
-    await db.collection("alerts").doc(parsed.data.id).update({
-      pinned: parsed.data.pinned,
-    });
+
+    const d = parsed.data;
+    const updates: Record<string, unknown> = {};
+
+    if (typeof d.pinned === "boolean") updates.pinned = d.pinned;
+    if (d.headline !== undefined) updates.headline = d.headline.trim();
+    if (d.details !== undefined) updates.details = d.details.trim();
+
+    if (d.courseId !== undefined) {
+      if (d.courseId.trim()) {
+        const courseSnap = await db.collection("courses").doc(d.courseId).get();
+        const courseCode = courseSnap.exists
+          ? (courseSnap.data() as Course).code
+          : d.courseId.toUpperCase();
+        updates.courseId = d.courseId;
+        updates.courseCode = courseCode;
+      } else {
+        updates.courseId = FieldValue.delete();
+        updates.courseCode = "CS 100L";
+      }
+    }
+
+    if (d.linkUrl !== undefined) {
+      updates.linkUrl = d.linkUrl.trim() ? d.linkUrl.trim() : FieldValue.delete();
+    }
+    if (d.linkLabel !== undefined) {
+      updates.linkLabel = d.linkLabel.trim() ? d.linkLabel.trim() : FieldValue.delete();
+    }
+
+    // Regenerate WhatsApp share message when content fields change
+    if (d.headline !== undefined || d.details !== undefined || d.linkUrl !== undefined) {
+      const existingSnap = await db.collection("alerts").doc(d.id).get();
+      if (existingSnap.exists) {
+        const prev = existingSnap.data() as AlertItem;
+        const nextHeadline = d.headline !== undefined ? d.headline.trim() : prev.headline;
+        const nextDetails = d.details !== undefined ? d.details.trim() : prev.details;
+        const nextLink =
+          d.linkUrl !== undefined ? d.linkUrl.trim() : prev.linkUrl || "";
+        const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "").trim();
+        updates.whatsappText = [
+          `📣 *${nextHeadline.toUpperCase()}*`,
+          nextDetails,
+          ...(nextLink ? [`Link: ${nextLink}`] : []),
+          `Updated by: ${rep.name} (CSDesk Rep)`,
+          ...(appUrl ? [`Live tracker: ${appUrl}`] : []),
+        ].join("\n");
+      }
+    }
+
+    await db.collection("alerts").doc(d.id).update(updates);
     return NextResponse.json({ ok: true });
   } catch (err) {
     if (err instanceof RepAuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
+    console.error("PATCH /api/alerts/publish error:", err);
     return NextResponse.json({ error: "Failed to update announcement." }, { status: 500 });
   }
 }

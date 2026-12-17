@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, Calendar, CheckSquare, ChevronRight } from "lucide-react";
+import { Bell, Calendar, CheckSquare, ChevronRight, Pin } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/AppShell";
@@ -144,9 +144,13 @@ export default function HomePage() {
     [todaySessions, nowMinutes]
   );
 
-  // Latest official alert posted today for breaking strip
-  const latestTodayAlert = useMemo(() => {
-    return data.alerts.find((a) => a.date === todayISO) || null;
+  // Top highlight notice: prefer today's latest alert, otherwise latest pinned notice
+  const highlightNotice = useMemo(() => {
+    return (
+      data.alerts.find((a) => a.date === todayISO) ||
+      data.alerts.find((a) => a.pinned) ||
+      null
+    );
   }, [data.alerts, todayISO]);
 
   // Upcoming non-overdue tasks for nav badge + urgent task reminder strip
@@ -194,50 +198,59 @@ export default function HomePage() {
           onPreviewTomorrow={handlePreviewNextDay}
         />
 
-        {latestTodayAlert ? (
-          <Link
-            href="/updates"
-            className="flex items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 transition hover:bg-amber-100/80 dark:border-amber-500/40 dark:bg-amber-500/10 dark:hover:bg-amber-500/15"
-          >
-            <div className="flex min-w-0 items-center gap-2.5">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-400 text-slate-950">
-                <Bell className="h-3.5 w-3.5" />
-              </span>
-              <div className="min-w-0">
-                <div className="truncate text-xs font-extrabold text-amber-950 dark:text-amber-200">
-                  {latestTodayAlert.headline}
+        {highlightNotice || urgentTask ? (
+          <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
+            {highlightNotice ? (
+              <Link
+                href="/updates"
+                className="flex items-center justify-between gap-3 px-3.5 py-2.5 transition hover:bg-slate-50 dark:hover:bg-slate-800/60"
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-400/20 text-amber-700 dark:bg-amber-400/15 dark:text-amber-400">
+                    {highlightNotice.date === todayISO ? (
+                      <Bell className="h-3.5 w-3.5" />
+                    ) : (
+                      <Pin className="h-3.5 w-3.5" />
+                    )}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="truncate text-xs font-extrabold text-slate-900 dark:text-white">
+                      {highlightNotice.headline}
+                    </div>
+                    <div className="truncate text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      {highlightNotice.date === todayISO ? "Today" : "Pinned"} ·{" "}
+                      {highlightNotice.createdByName} ·{" "}
+                      {formatRelativeTime(highlightNotice.createdAt)}
+                    </div>
+                  </div>
                 </div>
-                <div className="truncate text-[11px] font-medium text-amber-800 dark:text-amber-300/80">
-                  {latestTodayAlert.createdByName} ·{" "}
-                  {formatRelativeTime(latestTodayAlert.createdAt)}
-                </div>
-              </div>
-            </div>
-            <ChevronRight className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" />
-          </Link>
-        ) : null}
+                <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+              </Link>
+            ) : null}
 
-        {urgentTask ? (
-          <Link
-            href="/tasks"
-            className="flex items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 transition hover:bg-rose-100/70 dark:border-rose-500/40 dark:bg-rose-500/10 dark:hover:bg-rose-500/15"
-          >
-            <div className="flex min-w-0 items-center gap-2.5">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-rose-600 text-white">
-                <CheckSquare className="h-3.5 w-3.5" />
-              </span>
-              <div className="min-w-0">
-                <div className="truncate text-xs font-extrabold text-rose-950 dark:text-rose-200">
-                  {urgentTask.courseCode}: {urgentTask.title}
+            {urgentTask ? (
+              <Link
+                href="/tasks"
+                className="flex items-center justify-between gap-3 px-3.5 py-2.5 transition hover:bg-slate-50 dark:hover:bg-slate-800/60"
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-rose-500/15 text-rose-600 dark:text-rose-400">
+                    <CheckSquare className="h-3.5 w-3.5" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="truncate text-xs font-extrabold text-slate-900 dark:text-white">
+                      {urgentTask.courseCode}: {urgentTask.title}
+                    </div>
+                    <div className="truncate text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+                      {getTaskDueState(urgentTask.dueDate, urgentTask.dueTime).label} · Tap
+                      to view tasks
+                    </div>
+                  </div>
                 </div>
-                <div className="truncate text-[11px] font-semibold text-rose-700 dark:text-rose-300/90">
-                  {getTaskDueState(urgentTask.dueDate, urgentTask.dueTime).label} · Tap to
-                  view tasks &amp; LMS link
-                </div>
-              </div>
-            </div>
-            <ChevronRight className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
-          </Link>
+                <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+              </Link>
+            ) : null}
+          </div>
         ) : null}
 
         <PushAlertBar

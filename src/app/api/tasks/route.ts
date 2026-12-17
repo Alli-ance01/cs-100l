@@ -1,3 +1,4 @@
+import { FieldValue } from "firebase-admin/firestore";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { RepAuthError, verifyRepFromRequest } from "@/lib/firebase-admin";
@@ -24,6 +25,19 @@ const CreateTaskSchema = z.object({
   instructions: z.string().min(2).max(1000),
   pinned: z.boolean().optional(),
   sendPush: z.boolean().default(true),
+});
+
+const PatchTaskSchema = z.object({
+  id: z.string().min(1),
+  courseId: z.string().min(1).optional(),
+  title: z.string().min(2).max(140).optional(),
+  kind: z.enum(["assignment", "lms_discussion", "activity", "quiz"]).optional(),
+  dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  dueTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+  linkUrl: z.union([z.string().url(), z.literal("")]).optional(),
+  linkLabel: z.string().max(60).optional(),
+  instructions: z.string().min(2).max(1000).optional(),
+  pinned: z.boolean().optional(),
 });
 
 const DeleteTaskSchema = z.object({
@@ -171,6 +185,51 @@ export async function POST(req: Request) {
     }
     console.error("POST /api/tasks error:", err);
     return NextResponse.json({ error: "Failed to publish task." }, { status: 500 });
+  }
+}
+
+export async function PATCH(req: Request) {
+  try {
+    const { db } = await verifyRepFromRequest(req);
+    const body = await req.json();
+    const parsed = PatchTaskSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: "Invalid task update payload.", issues: parsed.error.issues },
+        { status: 400 }
+      );
+    }
+
+    const d = parsed.data;
+    const updates: Record<string, unknown> = {};
+
+    if (d.courseId !== undefined) {
+      const courseSnap = await db.collection("courses").doc(d.courseId).get();
+      const course = courseSnap.exists ? (courseSnap.data() as Course) : null;
+      updates.courseId = d.courseId;
+      updates.courseCode = course?.code || d.courseId.toUpperCase();
+    }
+    if (d.title !== undefined) updates.title = d.title.trim();
+    if (d.kind !== undefined) updates.kind = d.kind;
+    if (d.dueDate !== undefined) updates.dueDate = d.dueDate;
+    if (d.dueTime !== undefined) updates.dueTime = d.dueTime;
+    if (d.instructions !== undefined) updates.instructions = d.instructions.trim();
+    if (d.pinned !== undefined) updates.pinned = d.pinned;
+    if (d.linkUrl !== undefined) {
+      updates.linkUrl = d.linkUrl.trim() ? d.linkUrl.trim() : FieldValue.delete();
+    }
+    if (d.linkLabel !== undefined) {
+      updates.linkLabel = d.linkLabel.trim() ? d.linkLabel.trim() : FieldValue.delete();
+    }
+
+    await db.collection("tasks").doc(d.id).update(updates);
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    if (err instanceof RepAuthError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
+    console.error("PATCH /api/tasks error:", err);
+    return NextResponse.json({ error: "Failed to update task." }, { status: 500 });
   }
 }
 

@@ -6,13 +6,25 @@ import {
   signOut,
   type User,
 } from "firebase/auth";
-import { BellRing, Loader2, Lock, LogOut, ShieldCheck } from "lucide-react";
+import {
+  BarChart3,
+  BellRing,
+  ChevronDown,
+  Loader2,
+  Lock,
+  LogOut,
+  ShieldCheck,
+} from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { FirebaseSetupBanner } from "@/components/FirebaseSetupBanner";
 import { AnnouncementManager } from "@/components/rep/AnnouncementManager";
 import { OpenDeskInbox } from "@/components/rep/OpenDeskInbox";
 import { QuickUpdatePanel } from "@/components/rep/QuickUpdatePanel";
+import {
+  RepInsightsStrip,
+  type RepAnalyticsData,
+} from "@/components/rep/RepInsightsStrip";
 import { ResourceManager } from "@/components/rep/ResourceManager";
 import { TaskManager } from "@/components/rep/TaskManager";
 import { TeamManager } from "@/components/rep/TeamManager";
@@ -42,6 +54,8 @@ export default function RepConsolePage() {
   const [reps, setReps] = useState<RepProfile[]>([]);
   const [subscriberCount, setSubscriberCount] = useState<number | null>(null);
   const [pendingDeskCount, setPendingDeskCount] = useState<number>(0);
+  const [analytics, setAnalytics] = useState<RepAnalyticsData | null>(null);
+  const [insightsOpen, setInsightsOpen] = useState(false);
   const [authError, setAuthError] = useState("");
 
   const [email, setEmail] = useState("");
@@ -77,6 +91,9 @@ export default function RepConsolePage() {
       if (typeof json.pendingOpenDeskCount === "number") {
         setPendingDeskCount(json.pendingOpenDeskCount);
       }
+      if (json.analytics) {
+        setAnalytics(json.analytics as RepAnalyticsData);
+      }
     } catch (err) {
       setCurrentRep(null);
       setAuthError(getFriendlyErrorMessage(err, "Failed to verify Rep account."));
@@ -96,6 +113,8 @@ export default function RepConsolePage() {
         setReps([]);
         setSubscriberCount(null);
         setPendingDeskCount(0);
+        setAnalytics(null);
+        setInsightsOpen(false);
       }
       setAuthLoading(false);
     });
@@ -258,10 +277,30 @@ export default function RepConsolePage() {
 
             <div className="flex items-center gap-2">
               {subscriberCount !== null ? (
-                <span className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">
-                  <BellRing className="h-3.5 w-3.5" />
-                  {subscriberCount} {subscriberCount === 1 ? "device" : "devices"}
-                </span>
+                <button
+                  type="button"
+                  onClick={() => setInsightsOpen((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition ${
+                    insightsOpen
+                      ? "border-slate-900 bg-slate-900 text-amber-400 dark:border-amber-400 dark:bg-amber-400 dark:text-slate-950"
+                      : "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25"
+                  }`}
+                  title="Toggle Live Rep Insights"
+                >
+                  {insightsOpen ? (
+                    <BarChart3 className="h-3.5 w-3.5" />
+                  ) : (
+                    <BellRing className="h-3.5 w-3.5" />
+                  )}
+                  <span>
+                    {subscriberCount} {subscriberCount === 1 ? "device" : "devices"}
+                  </span>
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 transition-transform ${
+                      insightsOpen ? "rotate-180" : ""
+                    }`}
+                  />
+                </button>
               ) : null}
 
               <button
@@ -274,6 +313,15 @@ export default function RepConsolePage() {
               </button>
             </div>
           </div>
+
+          {insightsOpen && analytics ? (
+            <RepInsightsStrip
+              analytics={analytics}
+              courses={data.courses}
+              tasks={data.tasks}
+              resources={data.resources}
+            />
+          ) : null}
 
           <div className="no-scrollbar flex gap-1 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-1.5 dark:border-slate-800 dark:bg-slate-900 sm:grid sm:grid-cols-6">
             {(

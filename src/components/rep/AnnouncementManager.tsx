@@ -1,7 +1,7 @@
 "use client";
 
-import { Loader2, Megaphone, Pin, Send, Trash2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Loader2, Megaphone, Pencil, Pin, Send, Trash2, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { useToast } from "@/components/ToastProvider";
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import { Toggle } from "@/components/ui/Toggle";
@@ -42,6 +42,26 @@ export function AnnouncementManager({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState("");
 
+  // Edit modal state
+  const [editingAlert, setEditingAlert] = useState<AlertItem | null>(null);
+  const [editCourseId, setEditCourseId] = useState("");
+  const [editHeadline, setEditHeadline] = useState("");
+  const [editDetails, setEditDetails] = useState("");
+  const [editLinkUrl, setEditLinkUrl] = useState("");
+  const [editLinkLabel, setEditLinkLabel] = useState("");
+  const [editPinned, setEditPinned] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editError, setEditError] = useState("");
+
+  useEffect(() => {
+    if (!editingAlert) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !savingEdit) setEditingAlert(null);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [editingAlert, savingEdit]);
+
   const audienceOptions = useMemo(
     () => [
       { value: "", label: "All CS 100L Students", sublabel: "Department-wide notice" },
@@ -53,6 +73,54 @@ export function AnnouncementManager({
     ],
     [courses]
   );
+
+  const openEditModal = (alert: AlertItem) => {
+    setEditingAlert(alert);
+    setEditCourseId(alert.courseId || "");
+    setEditHeadline(alert.headline);
+    setEditDetails(alert.details);
+    setEditLinkUrl(alert.linkUrl || "");
+    setEditLinkLabel(alert.linkLabel || "");
+    setEditPinned(Boolean(alert.pinned));
+    setEditError("");
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingAlert) return;
+    setEditError("");
+    setSavingEdit(true);
+    try {
+      const token = await getIdToken();
+      const res = await fetch("/api/alerts/publish", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          id: editingAlert.id,
+          courseId: editCourseId,
+          headline: editHeadline.trim(),
+          details: editDetails.trim(),
+          linkUrl: editLinkUrl.trim(),
+          linkLabel: editLinkLabel.trim(),
+          pinned: editPinned,
+        }),
+      });
+      const raw = await res.text();
+      const json = raw ? JSON.parse(raw) : {};
+      if (!res.ok) throw new Error(json.error || "Failed to update notice.");
+      setEditingAlert(null);
+      toast.success("Notice updated!");
+    } catch (err) {
+      const msg = getFriendlyErrorMessage(err, "Failed to update notice.");
+      setEditError(msg);
+      toast.error(msg);
+    } finally {
+      setSavingEdit(false);
+    }
+  };
 
   const handlePublish = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -265,6 +333,15 @@ export function AnnouncementManager({
             <div className="flex shrink-0 items-center gap-1">
               <button
                 type="button"
+                onClick={() => openEditModal(a)}
+                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                title="Edit notice"
+                aria-label="Edit notice"
+              >
+                <Pencil className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
                 disabled={busyId === `pin_${a.id}`}
                 onClick={() => handleTogglePin(a)}
                 className={`rounded-lg p-1.5 ${
@@ -273,6 +350,7 @@ export function AnnouncementManager({
                     : "text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
                 }`}
                 title={a.pinned ? "Unpin notice" : "Pin to top"}
+                aria-label={a.pinned ? "Unpin notice" : "Pin to top"}
               >
                 {busyId === `pin_${a.id}` ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -290,6 +368,7 @@ export function AnnouncementManager({
                     : "text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
                 }`}
                 title="Delete notice"
+                aria-label="Delete notice"
               >
                 {busyId === `del_${a.id}` ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -302,6 +381,112 @@ export function AnnouncementManager({
           </div>
         ))}
       </div>
+
+      {/* Edit Notice Modal */}
+      {editingAlert ? (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-xs sm:items-center sm:p-4"
+          onClick={() => !savingEdit && setEditingAlert(null)}
+        >
+          <form
+            onSubmit={handleSaveEdit}
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[90vh] w-full max-w-lg space-y-3 overflow-y-auto rounded-t-3xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-800 dark:bg-slate-900 sm:rounded-2xl"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                Edit Notice
+              </h3>
+              <button
+                type="button"
+                disabled={savingEdit}
+                onClick={() => setEditingAlert(null)}
+                className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                aria-label="Close edit modal"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <CustomSelect
+              value={editCourseId}
+              onChange={setEditCourseId}
+              options={audienceOptions}
+            />
+
+            <input
+              type="text"
+              value={editHeadline}
+              onChange={(e) => setEditHeadline(e.target.value)}
+              placeholder="Headline"
+              className={INPUT_CLS}
+              required
+              minLength={3}
+            />
+
+            <textarea
+              rows={4}
+              value={editDetails}
+              onChange={(e) => setEditDetails(e.target.value)}
+              placeholder="Notice details..."
+              className={INPUT_CLS}
+              required
+              minLength={3}
+            />
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <input
+                type="url"
+                value={editLinkUrl}
+                onChange={(e) => setEditLinkUrl(e.target.value)}
+                placeholder="Optional link"
+                className={`${INPUT_CLS} sm:col-span-2`}
+              />
+              <input
+                type="text"
+                value={editLinkLabel}
+                onChange={(e) => setEditLinkLabel(e.target.value)}
+                placeholder="Button text"
+                className={INPUT_CLS}
+              />
+            </div>
+
+            <div className="pt-1">
+              <Toggle
+                size="sm"
+                checked={editPinned}
+                onChange={setEditPinned}
+                label="Pin to Top"
+              />
+            </div>
+
+            {editError ? (
+              <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">
+                {editError}
+              </p>
+            ) : null}
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={savingEdit}
+                onClick={() => setEditingAlert(null)}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingEdit}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300"
+              >
+                {savingEdit ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                {savingEdit ? "Saving..." : "Save Changes"}
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : null}
     </div>
   );
 }

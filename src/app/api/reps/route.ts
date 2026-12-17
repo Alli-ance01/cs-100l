@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { RepAuthError, verifyRepFromRequest } from "@/lib/firebase-admin";
-import type { RepProfile } from "@/lib/types";
+import type {
+  AlertItem,
+  OpenDeskSubmission,
+  PushSubscriptionRecord,
+  RepProfile,
+} from "@/lib/types";
 
 export const maxDuration = 30;
 
@@ -20,21 +25,63 @@ const PatchRepSchema = z.object({
 export async function GET(req: Request) {
   try {
     const { rep, db } = await verifyRepFromRequest(req);
-    const [snap, subsSnap, newDeskSnap] = await Promise.all([
+    const [snap, subsSnap, deskSnap, recentAlertsSnap] = await Promise.all([
       db.collection("reps").orderBy("createdAt", "asc").get(),
-      db.collection("pushSubscriptions").count().get(),
-      db.collection("openDeskSubmissions").where("status", "==", "new").count().get(),
+      db.collection("pushSubscriptions").get(),
+      db.collection("openDeskSubmissions").get(),
+      db.collection("alerts").orderBy("createdAt", "desc").limit(100).get(),
     ]);
     const reps: RepProfile[] = snap.docs.map((d) => ({
       uid: d.id,
       ...(d.data() as Omit<RepProfile, "uid">),
     }));
 
+    const subs = subsSnap.docs.map((d) => d.data() as PushSubscriptionRecord);
+    let allCoursesSubscribers = 0;
+    const customCourseSubscribers: Record<string, number> = {};
+
+    subs.forEach((sub) => {
+      if (!sub.courseIds || sub.courseIds.length === 0) {
+        allCoursesSubscribers += 1;
+      } else {
+        sub.courseIds.forEach((cid) => {
+          customCourseSubscribers[cid] = (customCourseSubscribers[cid] || 0) + 1;
+        });
+      }
+    });
+
+    const deskItems = deskSnap.docs.map((d) => d.data() as OpenDeskSubmission);
+    let deskPending = 0;
+    let deskReplied = 0;
+    let deskPublished = 0;
+    deskItems.forEach((item) => {
+      if (item.status === "new" || item.status === "in_review") deskPending += 1;
+      if (item.repReply) deskReplied += 1;
+      if (item.isPublic) deskPublished += 1;
+    });
+
+    const totalPushesDelivered = recentAlertsSnap.docs.reduce((sum, docSnap) => {
+      const alert = docSnap.data() as AlertItem;
+      return sum + (typeof alert.pushSentCount === "number" ? alert.pushSentCount : 0);
+    }, 0);
+
     return NextResponse.json({
       currentRep: rep,
       reps,
-      subscriberCount: subsSnap.data().count,
-      pendingOpenDeskCount: newDeskSnap.data().count,
+      subscriberCount: subs.length,
+      pendingOpenDeskCount: deskPending,
+      analytics: {
+        totalSubscribers: subs.length,
+        allCoursesSubscribers,
+        customCourseSubscribers,
+        openDesk: {
+          total: deskItems.length,
+          pending: deskPending,
+          replied: deskReplied,
+          published: deskPublished,
+        },
+        totalPushesDelivered,
+      },
     });
   } catch (err) {
     if (err instanceof RepAuthError) {

@@ -1,24 +1,29 @@
 "use client";
 
 import {
+  AlertCircle,
   BookOpen,
   CheckCircle2,
   ExternalLink,
   FileText,
   FolderOpen,
   Info,
+  Layers,
   Loader2,
+  Pencil,
   Pin,
   Plus,
   Share2,
   Trash2,
   Video,
+  X,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useToast } from "@/components/ToastProvider";
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import { Toggle } from "@/components/ui/Toggle";
 import { getFriendlyErrorMessage } from "@/lib/errors";
+import { parseBulkResourceText } from "@/lib/resource-bulk";
 import { resolveResourceLink } from "@/lib/resource-links";
 import { formatRelativeTime } from "@/lib/time";
 import type { Course, CourseResource, ResourceCategory } from "@/lib/types";
@@ -79,6 +84,39 @@ export function ResourceManager({
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
+  // Edit modal state
+  const [editingItem, setEditingItem] = useState<CourseResource | null>(null);
+  const [editCourseId, setEditCourseId] = useState("");
+  const [editCategory, setEditCategory] = useState<ResourceCategory>("lecture_note");
+  const [editTitle, setEditTitle] = useState("");
+  const [editUrl, setEditUrl] = useState("");
+  const [editFileSize, setEditFileSize] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [editPinned, setEditPinned] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editError, setEditError] = useState("");
+
+  // Bulk import modal state
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkCourseId, setBulkCourseId] = useState("");
+  const [bulkCategory, setBulkCategory] = useState<ResourceCategory>("lecture_note");
+  const [bulkText, setBulkText] = useState("");
+  const [bulkSendPush, setBulkSendPush] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkError, setBulkError] = useState("");
+
+  useEffect(() => {
+    if (!editingItem && !bulkOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (editingItem && !savingEdit) setEditingItem(null);
+        if (bulkOpen && !bulkBusy) setBulkOpen(false);
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [editingItem, savingEdit, bulkOpen, bulkBusy]);
+
   const courseOptions = useMemo(
     () => courses.map((c) => ({ value: c.id, label: c.code, sublabel: c.title })),
     [courses]
@@ -98,6 +136,14 @@ export function ResourceManager({
     return resolveResourceLink(trimmed);
   }, [url]);
 
+  const editLinkPreview = useMemo(() => {
+    const trimmed = editUrl.trim();
+    if (!/^https?:\/\/\S+/i.test(trimmed)) return null;
+    return resolveResourceLink(trimmed);
+  }, [editUrl]);
+
+  const bulkParsed = useMemo(() => parseBulkResourceText(bulkText), [bulkText]);
+
   const filteredResources = useMemo(() => {
     const list =
       filterCourseId === "all"
@@ -108,6 +154,126 @@ export function ResourceManager({
       return b.createdAt.localeCompare(a.createdAt);
     });
   }, [resources, filterCourseId]);
+
+  const openEditModal = (item: CourseResource) => {
+    setEditingItem(item);
+    setEditCourseId(item.courseId);
+    setEditCategory(item.category);
+    setEditTitle(item.title);
+    setEditUrl(item.url);
+    setEditFileSize(item.fileSize || "");
+    setEditDescription(item.description || "");
+    setEditPinned(Boolean(item.pinned));
+    setEditError("");
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingItem) return;
+    setEditError("");
+    setSavingEdit(true);
+    try {
+      const token = await getIdToken();
+      const res = await fetch("/api/resources", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          id: editingItem.id,
+          courseId: editCourseId,
+          category: editCategory,
+          title: editTitle.trim(),
+          url: editUrl.trim(),
+          fileSize: editFileSize.trim(),
+          description: editDescription.trim(),
+          pinned: editPinned,
+        }),
+      });
+      const raw = await res.text();
+      const json = raw ? JSON.parse(raw) : {};
+      if (!res.ok) throw new Error(json.error || "Failed to update material.");
+      setEditingItem(null);
+      toast.success("Material updated!");
+    } catch (err) {
+      const msg = getFriendlyErrorMessage(err, "Failed to update material.");
+      setEditError(msg);
+      toast.error(msg);
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const openBulkModal = () => {
+    setBulkCourseId(courseId || courses[0]?.id || "");
+    setBulkCategory("lecture_note");
+    setBulkText("");
+    setBulkSendPush(false);
+    setBulkError("");
+    setBulkOpen(true);
+  };
+
+  const handleBulkSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const effectiveCourse = bulkCourseId || courses[0]?.id;
+    if (!effectiveCourse) {
+      setBulkError("Add courses in Setup first.");
+      return;
+    }
+    if (bulkParsed.items.length === 0) {
+      setBulkError("Paste at least one valid URL line to import.");
+      return;
+    }
+    if (bulkParsed.items.length > 50) {
+      setBulkError("Import up to 50 files at a time.");
+      return;
+    }
+
+    setBulkError("");
+    setBulkBusy(true);
+    try {
+      const token = await getIdToken();
+      const res = await fetch("/api/resources", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          mode: "bulk",
+          courseId: effectiveCourse,
+          defaultCategory: bulkCategory,
+          items: bulkParsed.items.map((item) => ({
+            title: item.title,
+            url: item.url,
+            ...(item.fileSize ? { fileSize: item.fileSize } : {}),
+          })),
+          sendPush: bulkSendPush,
+        }),
+      });
+      const raw = await res.text();
+      const json = raw ? JSON.parse(raw) : {};
+      if (!res.ok) throw new Error(json.error || "Failed to bulk import materials.");
+
+      setBulkOpen(false);
+      setBulkText("");
+      if (bulkSendPush) {
+        onPublished({
+          pushSentCount: json.pushSentCount ?? 0,
+          pushWarning: json.pushWarning,
+          whatsappText: json.whatsappText ?? "",
+        });
+      }
+      toast.success(`Imported ${json.importedCount ?? bulkParsed.items.length} materials!`);
+    } catch (err) {
+      const msg = getFriendlyErrorMessage(err, "Bulk import failed.");
+      setBulkError(msg);
+      toast.error(msg);
+    } finally {
+      setBulkBusy(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -220,11 +386,23 @@ export function ResourceManager({
         onSubmit={handleSubmit}
         className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900"
       >
-        <div className="flex items-center gap-2">
-          <BookOpen className="h-4 w-4 text-amber-500" />
-          <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-            Add Study Material / PDF to Library
-          </h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <BookOpen className="h-4 w-4 text-amber-500" />
+            <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+              Add Study Material / PDF to Library
+            </h3>
+          </div>
+
+          <button
+            type="button"
+            disabled={courses.length === 0}
+            onClick={openBulkModal}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-bold text-slate-700 transition hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+          >
+            <Layers className="h-3.5 w-3.5 text-amber-500" />
+            Bulk Import
+          </button>
         </div>
 
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -420,6 +598,16 @@ export function ResourceManager({
                 </div>
 
                 <div className="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => openEditModal(item)}
+                    className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                    title="Edit material"
+                    aria-label="Edit material"
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </button>
+
                   <a
                     href={buildWhatsAppShareUrl(shareText)}
                     target="_blank"
@@ -474,6 +662,269 @@ export function ResourceManager({
           })
         )}
       </div>
+
+      {/* Edit Material Modal */}
+      {editingItem ? (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-xs sm:items-center sm:p-4"
+          onClick={() => !savingEdit && setEditingItem(null)}
+        >
+          <form
+            onSubmit={handleSaveEdit}
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[90vh] w-full max-w-lg space-y-3 overflow-y-auto rounded-t-3xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-800 dark:bg-slate-900 sm:rounded-2xl"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                Edit Study Material
+              </h3>
+              <button
+                type="button"
+                disabled={savingEdit}
+                onClick={() => setEditingItem(null)}
+                className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                aria-label="Close edit modal"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <CustomSelect
+                value={editCourseId}
+                onChange={setEditCourseId}
+                options={courseOptions}
+                placeholder="Select course"
+              />
+              <CustomSelect
+                value={editCategory}
+                onChange={(v) => setEditCategory(v as ResourceCategory)}
+                options={CATEGORY_OPTIONS}
+              />
+            </div>
+
+            <input
+              type="text"
+              value={editTitle}
+              onChange={(e) => setEditTitle(e.target.value)}
+              placeholder="Material title"
+              className={INPUT_CLS}
+              required
+              minLength={2}
+            />
+
+            <div className="space-y-1.5">
+              <input
+                type="url"
+                value={editUrl}
+                onChange={(e) => setEditUrl(e.target.value)}
+                placeholder="Resource URL"
+                className={INPUT_CLS}
+                required
+              />
+              {editLinkPreview ? (
+                <div className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300">
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                  <span>
+                    {editLinkPreview.providerLabel}
+                    {editLinkPreview.canEmbedPreview ? " · In-app reader ready" : ""}
+                  </span>
+                </div>
+              ) : null}
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <input
+                type="text"
+                value={editFileSize}
+                onChange={(e) => setEditFileSize(e.target.value)}
+                placeholder="Size (e.g. 4.2 MB)"
+                className={INPUT_CLS}
+              />
+              <input
+                type="text"
+                value={editDescription}
+                onChange={(e) => setEditDescription(e.target.value)}
+                placeholder="Short note (optional)"
+                className={`${INPUT_CLS} sm:col-span-2`}
+              />
+            </div>
+
+            <div className="pt-1">
+              <Toggle
+                size="sm"
+                checked={editPinned}
+                onChange={setEditPinned}
+                label="Pin Material"
+              />
+            </div>
+
+            {editError ? (
+              <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">
+                {editError}
+              </p>
+            ) : null}
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={savingEdit}
+                onClick={() => setEditingItem(null)}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingEdit}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300"
+              >
+                {savingEdit ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                {savingEdit ? "Saving..." : "Save Changes"}
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : null}
+
+      {/* Bulk Import Modal */}
+      {bulkOpen ? (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-xs sm:items-center sm:p-4"
+          onClick={() => !bulkBusy && setBulkOpen(false)}
+        >
+          <form
+            onSubmit={handleBulkSubmit}
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[90vh] w-full max-w-xl space-y-3 overflow-y-auto rounded-t-3xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-800 dark:bg-slate-900 sm:rounded-2xl"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white">
+                  <Layers className="h-4 w-4 text-amber-500" />
+                  Bulk Import Materials
+                </h3>
+                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                  Paste up to 50 Google Drive or PDF links at once (one per line).
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={bulkBusy}
+                onClick={() => setBulkOpen(false)}
+                className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                aria-label="Close bulk import modal"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <CustomSelect
+                value={bulkCourseId || courses[0]?.id || ""}
+                onChange={setBulkCourseId}
+                options={courseOptions}
+                placeholder="Target course"
+              />
+              <CustomSelect
+                value={bulkCategory}
+                onChange={(v) => setBulkCategory(v as ResourceCategory)}
+                options={CATEGORY_OPTIONS}
+              />
+            </div>
+
+            <div>
+              <textarea
+                rows={6}
+                value={bulkText}
+                onChange={(e) => setBulkText(e.target.value)}
+                placeholder={
+                  "Algebra Cheat Sheet | https://drive.google.com/file/d/.../view | 50 KB\nPure Math Textbook | https://drive.google.com/file/d/.../view | 12.3 MB\nhttps://example.com/Week1-Notes.pdf"
+                }
+                className={`${INPUT_CLS} font-mono text-xs`}
+                required
+              />
+              <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                Format: <code className="font-mono">Title | URL | Size (optional)</code> or
+                paste raw URLs one per line.
+              </p>
+            </div>
+
+            {/* Live parsed preview */}
+            {bulkParsed.items.length > 0 || bulkParsed.invalidLines.length > 0 ? (
+              <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-extrabold text-emerald-700 dark:text-emerald-400">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    {bulkParsed.items.length}{" "}
+                    {bulkParsed.items.length === 1 ? "material" : "materials"} ready
+                  </span>
+                  {bulkParsed.invalidLines.length > 0 ? (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 dark:text-amber-400">
+                      <AlertCircle className="h-3.5 w-3.5" />
+                      {bulkParsed.invalidLines.length} skipped (no valid URL)
+                    </span>
+                  ) : null}
+                </div>
+
+                {bulkParsed.items.length > 0 ? (
+                  <div className="max-h-36 space-y-1 overflow-y-auto pr-1">
+                    {bulkParsed.items.map((item) => (
+                      <div
+                        key={`${item.lineNumber}-${item.url}`}
+                        className="flex items-center justify-between gap-2 rounded-lg bg-white px-2.5 py-1.5 text-xs dark:bg-slate-900"
+                      >
+                        <span className="truncate font-bold text-slate-800 dark:text-slate-100">
+                          {item.title}
+                        </span>
+                        <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                          {item.fileSize || item.resolved.providerLabel}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <Toggle
+                size="sm"
+                checked={bulkSendPush}
+                onChange={setBulkSendPush}
+                label="Send 1 summary push"
+              />
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => setBulkOpen(false)}
+                  className="rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={bulkBusy || bulkParsed.items.length === 0}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300"
+                >
+                  {bulkBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                  {bulkBusy
+                    ? "Importing..."
+                    : `Import ${bulkParsed.items.length || ""} Files`}
+                </button>
+              </div>
+            </div>
+
+            {bulkError ? (
+              <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">
+                {bulkError}
+              </p>
+            ) : null}
+          </form>
+        </div>
+      ) : null}
     </div>
   );
 }
