@@ -7,20 +7,30 @@ service cloud.firestore {
         get(/databases/$(database)/documents/reps/$(request.auth.uid)).data.active == true;
     }
 
+    function canManageSetup() {
+      let rep = get(/databases/$(database)/documents/reps/$(request.auth.uid)).data;
+      return isActiveRep() && (
+        rep.role == 'lead_rep' ||
+        !('permissions' in rep) ||
+        !('canManageSetup' in rep.permissions) ||
+        rep.permissions.canManageSetup == true
+      );
+    }
+
     // Public read for timetable, venues, tasks, overrides, impromptu sessions, announcements, and published OpenDesk board
     match /courses/{courseId} {
       allow read: if true;
-      allow write: if isActiveRep();
+      allow write: if canManageSetup();
     }
 
     match /venues/{venueId} {
       allow read: if true;
-      allow write: if isActiveRep();
+      allow write: if canManageSetup();
     }
 
     match /scheduleSlots/{slotId} {
       allow read: if true;
-      allow write: if isActiveRep();
+      allow write: if canManageSetup();
     }
 
     match /dayOverrides/{overrideId} {

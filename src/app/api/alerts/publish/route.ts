@@ -4,6 +4,7 @@ import { z } from "zod";
 import { RepAuthError, verifyRepFromRequest } from "@/lib/firebase-admin";
 import { getPlatformLabel } from "@/lib/platforms";
 import { filterMatchingSubscriptions } from "@/lib/push-filter";
+import { resolveRepPermissions } from "@/lib/rep-permissions";
 import { getLagosTodayISO } from "@/lib/time";
 import type {
   AlertItem,
@@ -350,7 +351,8 @@ export async function POST(req: Request) {
     let pushFailedCount = 0;
     let pushWarning = "";
 
-    if (data.sendPush) {
+    const allowPush = data.sendPush && resolveRepPermissions(rep).canSendPush;
+    if (allowPush) {
       const vapid = configureVapid();
       if (!vapid.ok) {
         pushWarning = vapid.reason;
@@ -524,7 +526,10 @@ export async function PATCH(req: Request) {
 
 export async function DELETE(req: Request) {
   try {
-    const { db } = await verifyRepFromRequest(req);
+    const { rep, db } = await verifyRepFromRequest(req);
+    if (!resolveRepPermissions(rep).canDeleteContent) {
+      return NextResponse.json({ error: "Unable to delete this notice." }, { status: 403 });
+    }
     const body = await req.json();
     const parsed = DeleteAlertSchema.safeParse(body);
     if (!parsed.success) {

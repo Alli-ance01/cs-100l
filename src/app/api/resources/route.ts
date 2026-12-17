@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { RepAuthError, verifyRepFromRequest } from "@/lib/firebase-admin";
 import { filterMatchingSubscriptions } from "@/lib/push-filter";
+import { resolveRepPermissions } from "@/lib/rep-permissions";
 import { getLagosTodayISO } from "@/lib/time";
 import type {
   AlertItem,
@@ -143,7 +144,7 @@ export async function POST(req: Request) {
       let pushSentCount = 0;
       let pushWarning = "";
 
-      if (d.sendPush) {
+      if (d.sendPush && resolveRepPermissions(rep).canSendPush) {
         const vapid = configureVapid();
         if (!vapid.ok) {
           pushWarning = vapid.reason;
@@ -262,7 +263,7 @@ export async function POST(req: Request) {
     let pushSentCount = 0;
     let pushWarning = "";
 
-    if (d.sendPush) {
+    if (d.sendPush && resolveRepPermissions(rep).canSendPush) {
       const vapid = configureVapid();
       if (!vapid.ok) {
         pushWarning = vapid.reason;
@@ -380,7 +381,10 @@ export async function PATCH(req: Request) {
 
 export async function DELETE(req: Request) {
   try {
-    const { db } = await verifyRepFromRequest(req);
+    const { rep, db } = await verifyRepFromRequest(req);
+    if (!resolveRepPermissions(rep).canDeleteContent) {
+      return NextResponse.json({ error: "Unable to delete this material." }, { status: 403 });
+    }
     const body = await req.json();
     const parsed = DeleteResourceSchema.safeParse(body);
     if (!parsed.success) {

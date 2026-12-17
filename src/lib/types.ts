@@ -1,12 +1,24 @@
 export type RepRole = "lead_rep" | "assistant_rep";
 
+export interface RepPermissions {
+  canManageSetup: boolean;
+  canSendPush: boolean;
+  canManageOpenDesk: boolean;
+  canDeleteContent: boolean;
+}
+
 export interface RepProfile {
   uid: string;
   name: string;
   email: string;
   role: RepRole;
+  title?: string;
+  phone?: string;
+  bio?: string;
+  permissions?: Partial<RepPermissions>;
   active: boolean;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface Course {

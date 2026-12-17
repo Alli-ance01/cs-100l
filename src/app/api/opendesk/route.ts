@@ -7,6 +7,7 @@ import {
   RepAuthError,
   verifyRepFromRequest,
 } from "@/lib/firebase-admin";
+import { resolveRepPermissions } from "@/lib/rep-permissions";
 import { getLagosTodayISO } from "@/lib/time";
 import type {
   AlertItem,
@@ -109,7 +110,10 @@ export async function POST(req: Request) {
  */
 export async function GET(req: Request) {
   try {
-    const { db } = await verifyRepFromRequest(req);
+    const { rep, db } = await verifyRepFromRequest(req);
+    if (!resolveRepPermissions(rep).canManageOpenDesk) {
+      return NextResponse.json({ error: "Access unavailable." }, { status: 403 });
+    }
     const snap = await db
       .collection("openDeskSubmissions")
       .orderBy("createdAt", "desc")
@@ -137,6 +141,9 @@ export async function GET(req: Request) {
 export async function PATCH(req: Request) {
   try {
     const { rep, db } = await verifyRepFromRequest(req);
+    if (!resolveRepPermissions(rep).canManageOpenDesk) {
+      return NextResponse.json({ error: "Access unavailable." }, { status: 403 });
+    }
     const body = await req.json();
     const parsed = ModerateOpenDeskSchema.safeParse(body);
     if (!parsed.success) {
@@ -202,7 +209,7 @@ export async function PATCH(req: Request) {
     let pushWarning = "";
     let whatsappText = "";
 
-    if (nextIsPublic && d.broadcastPush) {
+    if (nextIsPublic && d.broadcastPush && resolveRepPermissions(rep).canSendPush) {
       const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "").trim();
       const headline = `OpenDesk Answered: ${current.subject}`;
       const details = repReply
@@ -281,7 +288,11 @@ export async function PATCH(req: Request) {
 
 export async function DELETE(req: Request) {
   try {
-    const { db } = await verifyRepFromRequest(req);
+    const { rep, db } = await verifyRepFromRequest(req);
+    const perms = resolveRepPermissions(rep);
+    if (!perms.canManageOpenDesk || !perms.canDeleteContent) {
+      return NextResponse.json({ error: "Unable to delete this submission." }, { status: 403 });
+    }
     const body = await req.json();
     const parsed = DeleteOpenDeskSchema.safeParse(body);
     if (!parsed.success) {

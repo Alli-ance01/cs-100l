@@ -1,6 +1,11 @@
+import { FieldValue } from "firebase-admin/firestore";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { RepAuthError, verifyRepFromRequest } from "@/lib/firebase-admin";
+import {
+  DEFAULT_ASSISTANT_PERMISSIONS,
+  resolveRepPermissions,
+} from "@/lib/rep-permissions";
 import type {
   AlertItem,
   OpenDeskSubmission,
@@ -10,31 +15,72 @@ import type {
 
 export const maxDuration = 30;
 
+const PermissionsSchema = z.object({
+  canManageSetup: z.boolean().optional(),
+  canSendPush: z.boolean().optional(),
+  canManageOpenDesk: z.boolean().optional(),
+  canDeleteContent: z.boolean().optional(),
+});
+
 const CreateRepSchema = z.object({
   email: z.string().email(),
   name: z.string().min(2).max(80),
   password: z.string().min(6).max(128).optional(),
+  title: z.string().max(60).optional(),
+  phone: z.string().max(30).optional(),
+  bio: z.string().max(200).optional(),
+  permissions: PermissionsSchema.optional(),
 });
 
 const PatchRepSchema = z.object({
-  uid: z.string().min(1),
-  active: z.boolean().optional(),
+  uid: z.string().min(1).optional(),
   name: z.string().min(2).max(80).optional(),
+  title: z.string().max(60).optional(),
+  phone: z.string().max(30).optional(),
+  bio: z.string().max(200).optional(),
+  active: z.boolean().optional(),
+  permissions: PermissionsSchema.optional(),
+  newPassword: z.string().min(6).max(128).optional(),
+});
+
+const DeleteRepSchema = z.object({
+  uid: z.string().min(1),
 });
 
 export async function GET(req: Request) {
   try {
     const { rep, db } = await verifyRepFromRequest(req);
+    const isLead = rep.role === "lead_rep";
+    const perms = resolveRepPermissions(rep);
+
     const [snap, subsSnap, deskSnap, recentAlertsSnap] = await Promise.all([
       db.collection("reps").orderBy("createdAt", "asc").get(),
       db.collection("pushSubscriptions").get(),
       db.collection("openDeskSubmissions").get(),
       db.collection("alerts").orderBy("createdAt", "desc").limit(100).get(),
     ]);
-    const reps: RepProfile[] = snap.docs.map((d) => ({
+
+    const allReps: RepProfile[] = snap.docs.map((d) => ({
       uid: d.id,
       ...(d.data() as Omit<RepProfile, "uid">),
     }));
+
+    // Assistant Reps only receive active teammates without exposing permission metadata
+    const visibleReps: RepProfile[] = isLead
+      ? allReps
+      : allReps
+          .filter((r) => r.active)
+          .map((r) => ({
+            uid: r.uid,
+            name: r.name,
+            email: r.email,
+            role: r.role,
+            ...(r.title ? { title: r.title } : {}),
+            ...(r.phone ? { phone: r.phone } : {}),
+            ...(r.bio ? { bio: r.bio } : {}),
+            active: r.active,
+            createdAt: r.createdAt,
+          }));
 
     const subs = subsSnap.docs.map((d) => d.data() as PushSubscriptionRecord);
     let allCoursesSubscribers = 0;
@@ -66,20 +112,25 @@ export async function GET(req: Request) {
     }, 0);
 
     return NextResponse.json({
-      currentRep: rep,
-      reps,
+      currentRep: {
+        ...rep,
+        permissions: perms,
+      },
+      reps: visibleReps,
       subscriberCount: subs.length,
-      pendingOpenDeskCount: deskPending,
+      pendingOpenDeskCount: perms.canManageOpenDesk ? deskPending : 0,
       analytics: {
         totalSubscribers: subs.length,
         allCoursesSubscribers,
         customCourseSubscribers,
-        openDesk: {
-          total: deskItems.length,
-          pending: deskPending,
-          replied: deskReplied,
-          published: deskPublished,
-        },
+        openDesk: perms.canManageOpenDesk
+          ? {
+              total: deskItems.length,
+              pending: deskPending,
+              replied: deskReplied,
+              published: deskPublished,
+            }
+          : { total: 0, pending: 0, replied: 0, published: 0 },
         totalPushesDelivered,
       },
     });
@@ -98,7 +149,7 @@ export async function POST(req: Request) {
     const { rep, db, auth } = await verifyRepFromRequest(req);
     if (rep.role !== "lead_rep") {
       return NextResponse.json(
-        { error: "Only the Lead Class Rep can add Assistant Reps." },
+        { error: "Unable to perform this action." },
         { status: 403 }
       );
     }
@@ -114,10 +165,19 @@ export async function POST(req: Request) {
 
     const email = parsed.data.email.trim().toLowerCase();
     const name = parsed.data.name.trim();
+    const title = parsed.data.title?.trim();
+    const phone = parsed.data.phone?.trim();
+    const bio = parsed.data.bio?.trim();
 
     let userRecord;
     try {
       userRecord = await auth.getUserByEmail(email);
+      if (parsed.data.password) {
+        await auth.updateUser(userRecord.uid, {
+          displayName: name,
+          password: parsed.data.password,
+        });
+      }
     } catch {
       if (!parsed.data.password) {
         return NextResponse.json(
@@ -135,10 +195,19 @@ export async function POST(req: Request) {
       });
     }
 
+    const mergedPermissions = {
+      ...DEFAULT_ASSISTANT_PERMISSIONS,
+      ...(parsed.data.permissions || {}),
+    };
+
     const newRepData: Omit<RepProfile, "uid"> = {
       name,
       email,
       role: "assistant_rep",
+      ...(title ? { title } : { title: "Assistant Course Rep" }),
+      ...(phone ? { phone } : {}),
+      ...(bio ? { bio } : {}),
+      permissions: mergedPermissions,
       active: true,
       createdAt: new Date().toISOString(),
     };
@@ -160,38 +229,146 @@ export async function POST(req: Request) {
 
 export async function PATCH(req: Request) {
   try {
-    const { rep, db } = await verifyRepFromRequest(req);
-    if (rep.role !== "lead_rep") {
-      return NextResponse.json(
-        { error: "Only the Lead Class Rep can update Assistant Reps." },
-        { status: 403 }
-      );
-    }
-
+    const { rep, db, auth } = await verifyRepFromRequest(req);
     const body = await req.json();
     const parsed = PatchRepSchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json({ error: "Invalid update payload." }, { status: 400 });
-    }
-
-    if (parsed.data.uid === rep.uid && parsed.data.active === false) {
       return NextResponse.json(
-        { error: "You cannot deactivate your own Lead Rep account." },
+        { error: "Invalid profile update.", issues: parsed.error.issues },
         { status: 400 }
       );
     }
 
-    const updates: Partial<RepProfile> = {};
-    if (typeof parsed.data.active === "boolean") updates.active = parsed.data.active;
-    if (parsed.data.name) updates.name = parsed.data.name.trim();
+    const d = parsed.data;
+    const targetUid = d.uid || rep.uid;
+    const isSelf = targetUid === rep.uid;
+    const isLead = rep.role === "lead_rep";
 
-    await db.collection("reps").doc(parsed.data.uid).update(updates);
+    if (!isSelf && !isLead) {
+      return NextResponse.json(
+        { error: "Unable to edit another rep profile." },
+        { status: 403 }
+      );
+    }
+
+    if (isSelf && d.active === false) {
+      return NextResponse.json(
+        { error: "You cannot deactivate your own account." },
+        { status: 400 }
+      );
+    }
+
+    const updates: Record<string, unknown> = {
+      updatedAt: new Date().toISOString(),
+    };
+
+    if (d.name !== undefined) {
+      const cleanName = d.name.trim();
+      updates.name = cleanName;
+      await auth.updateUser(targetUid, { displayName: cleanName }).catch(() => undefined);
+    }
+
+    if (d.title !== undefined) {
+      updates.title = d.title.trim() ? d.title.trim() : FieldValue.delete();
+    }
+    if (d.phone !== undefined) {
+      updates.phone = d.phone.trim() ? d.phone.trim() : FieldValue.delete();
+    }
+    if (d.bio !== undefined) {
+      updates.bio = d.bio.trim() ? d.bio.trim() : FieldValue.delete();
+    }
+
+    // Lead-only management operations on another Rep
+    if (!isSelf && isLead) {
+      const targetSnap = await db.collection("reps").doc(targetUid).get();
+      if (!targetSnap.exists) {
+        return NextResponse.json({ error: "Rep account not found." }, { status: 404 });
+      }
+      const targetData = targetSnap.data() as Omit<RepProfile, "uid">;
+      if (targetData.role === "lead_rep" && d.active === false) {
+        return NextResponse.json(
+          { error: "Cannot deactivate a Lead Rep account." },
+          { status: 400 }
+        );
+      }
+
+      if (typeof d.active === "boolean") {
+        updates.active = d.active;
+        if (!d.active) {
+          await auth.revokeRefreshTokens(targetUid).catch(() => undefined);
+        }
+      }
+
+      if (d.permissions !== undefined) {
+        updates.permissions = {
+          ...DEFAULT_ASSISTANT_PERMISSIONS,
+          ...(targetData.permissions || {}),
+          ...d.permissions,
+        };
+      }
+
+      if (d.newPassword) {
+        await auth.updateUser(targetUid, { password: d.newPassword });
+        await auth.revokeRefreshTokens(targetUid).catch(() => undefined);
+      }
+    }
+
+    await db.collection("reps").doc(targetUid).update(updates);
     return NextResponse.json({ ok: true });
   } catch (err) {
     if (err instanceof RepAuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
     console.error("PATCH /api/reps error:", err);
-    return NextResponse.json({ error: "Failed to update rep." }, { status: 500 });
+    return NextResponse.json({ error: "Failed to update rep profile." }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: Request) {
+  try {
+    const { rep, db, auth } = await verifyRepFromRequest(req);
+    if (rep.role !== "lead_rep") {
+      return NextResponse.json(
+        { error: "Unable to perform this action." },
+        { status: 403 }
+      );
+    }
+
+    const body = await req.json();
+    const parsed = DeleteRepSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Invalid rep id." }, { status: 400 });
+    }
+
+    if (parsed.data.uid === rep.uid) {
+      return NextResponse.json(
+        { error: "You cannot remove your own Lead Rep account." },
+        { status: 400 }
+      );
+    }
+
+    const targetRef = db.collection("reps").doc(parsed.data.uid);
+    const snap = await targetRef.get();
+    if (!snap.exists) {
+      return NextResponse.json({ error: "Rep not found." }, { status: 404 });
+    }
+
+    const targetData = snap.data() as Omit<RepProfile, "uid">;
+    if (targetData.role === "lead_rep") {
+      return NextResponse.json(
+        { error: "Cannot remove a Lead Rep account." },
+        { status: 400 }
+      );
+    }
+
+    await targetRef.delete();
+    await auth.revokeRefreshTokens(parsed.data.uid).catch(() => undefined);
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    if (err instanceof RepAuthError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
+    console.error("DELETE /api/reps error:", err);
+    return NextResponse.json({ error: "Failed to remove rep." }, { status: 500 });
   }
 }

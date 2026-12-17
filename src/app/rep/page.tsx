@@ -20,6 +20,7 @@ import {
   Radio,
   Settings2,
   ShieldCheck,
+  UserCog,
 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
@@ -45,6 +46,7 @@ import { useTimetableData } from "@/hooks/useTimetableData";
 import { useUnreadAlerts } from "@/hooks/useUnreadAlerts";
 import { getFriendlyErrorMessage } from "@/lib/errors";
 import { getFirebaseClient } from "@/lib/firebase-client";
+import { resolveRepPermissions } from "@/lib/rep-permissions";
 import type { RepProfile } from "@/lib/types";
 
 type RepTab = "live" | "tasks" | "library" | "notices" | "opendesk" | "setup";
@@ -173,6 +175,39 @@ export default function RepConsolePage() {
     if (authUser) void loadRepProfile(authUser);
   };
 
+  const perms = resolveRepPermissions(currentRep);
+  const activeTab: RepTab =
+    tab === "opendesk" && !perms.canManageOpenDesk ? "live" : tab;
+  const activeSetupSubTab: SetupSubTab = perms.canManageSetup ? setupSubTab : "team";
+
+  const repTabs = [
+    { id: "live" as const, label: "Live", icon: Radio, badge: 0 },
+    { id: "tasks" as const, label: "Tasks", icon: CheckSquare, badge: 0 },
+    { id: "library" as const, label: "Library", icon: BookOpen, badge: 0 },
+    { id: "notices" as const, label: "Notices", icon: Megaphone, badge: 0 },
+    ...(perms.canManageOpenDesk
+      ? [
+          {
+            id: "opendesk" as const,
+            label: "OpenDesk",
+            icon: MessageSquareHeart,
+            badge: pendingDeskCount,
+          },
+        ]
+      : []),
+    {
+      id: "setup" as const,
+      label: perms.canManageSetup ? "Setup" : "Profile",
+      icon: perms.canManageSetup ? Settings2 : UserCog,
+      badge: 0,
+    },
+  ];
+
+  const handleOpenMyProfile = () => {
+    setTab("setup");
+    setSetupSubTab("team");
+  };
+
   if (!data.configured) {
     return (
       <AppShell isOnline={data.isOnline}>
@@ -282,20 +317,27 @@ export default function RepConsolePage() {
       ) : (
         <div className="mx-auto max-w-3xl space-y-4">
           <div className="cs-surface flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4 sm:px-5">
-            <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={handleOpenMyProfile}
+              className="group flex items-center gap-3 text-left transition hover:opacity-90"
+              title="Edit your profile"
+            >
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 text-amber-400 ring-1 ring-inset ring-white/10 dark:bg-amber-400/15">
                 <ShieldCheck className="h-5 w-5" />
               </div>
               <div>
-                <div className="text-[15px] font-bold tracking-[-0.015em] text-slate-900 dark:text-white">
-                  {currentRep.name}
+                <div className="flex items-center gap-1.5 text-[15px] font-bold tracking-[-0.015em] text-slate-900 group-hover:text-amber-600 dark:text-white dark:group-hover:text-amber-400">
+                  <span>{currentRep.name}</span>
+                  <UserCog className="h-3.5 w-3.5 text-slate-400 transition group-hover:text-amber-500" />
                 </div>
                 <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                  {currentRep.role === "lead_rep" ? "Lead Class Rep" : "Assistant Rep"} ·{" "}
-                  {currentRep.email}
+                  {currentRep.title ||
+                    (currentRep.role === "lead_rep" ? "Lead Class Rep" : "Assistant Rep")}{" "}
+                  · {currentRep.email}
                 </div>
               </div>
-            </div>
+            </button>
 
             <div className="flex items-center gap-2">
               {subscriberCount !== null ? (
@@ -345,24 +387,14 @@ export default function RepConsolePage() {
             />
           ) : null}
 
-          <div className="cs-surface no-scrollbar flex gap-1 overflow-x-auto rounded-2xl p-1.5 sm:grid sm:grid-cols-6">
-            {(
-              [
-                { id: "live", label: "Live", icon: Radio },
-                { id: "tasks", label: "Tasks", icon: CheckSquare },
-                { id: "library", label: "Library", icon: BookOpen },
-                { id: "notices", label: "Notices", icon: Megaphone },
-                {
-                  id: "opendesk",
-                  label: "OpenDesk",
-                  icon: MessageSquareHeart,
-                  badge: pendingDeskCount,
-                },
-                { id: "setup", label: "Setup", icon: Settings2 },
-              ] as const
-            ).map((item) => {
+          <div
+            className={`cs-surface no-scrollbar flex gap-1 overflow-x-auto rounded-2xl p-1.5 sm:grid ${
+              repTabs.length === 5 ? "sm:grid-cols-5" : "sm:grid-cols-6"
+            }`}
+          >
+            {repTabs.map((item) => {
               const Icon = item.icon;
-              const isActive = tab === item.id;
+              const isActive = activeTab === item.id;
               return (
                 <button
                   key={item.id}
@@ -376,7 +408,7 @@ export default function RepConsolePage() {
                 >
                   <Icon className="h-3.5 w-3.5 shrink-0" />
                   <span>{item.label}</span>
-                  {"badge" in item && item.badge > 0 ? (
+                  {item.badge > 0 ? (
                     <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white">
                       {item.badge}
                     </span>
@@ -386,8 +418,8 @@ export default function RepConsolePage() {
             })}
           </div>
 
-          <div key={tab} className="animate-page-enter">
-            {tab === "live" ? (
+          <div key={activeTab} className="animate-page-enter">
+            {activeTab === "live" ? (
               <QuickUpdatePanel
                 getIdToken={getIdToken}
                 courses={data.courses}
@@ -399,7 +431,7 @@ export default function RepConsolePage() {
               />
             ) : null}
 
-            {tab === "tasks" ? (
+            {activeTab === "tasks" ? (
               <TaskManager
                 getIdToken={getIdToken}
                 courses={data.courses}
@@ -408,7 +440,7 @@ export default function RepConsolePage() {
               />
             ) : null}
 
-            {tab === "library" ? (
+            {activeTab === "library" ? (
               <ResourceManager
                 getIdToken={getIdToken}
                 courses={data.courses}
@@ -417,7 +449,7 @@ export default function RepConsolePage() {
               />
             ) : null}
 
-            {tab === "notices" ? (
+            {activeTab === "notices" ? (
               <AnnouncementManager
                 getIdToken={getIdToken}
                 courses={data.courses}
@@ -426,7 +458,7 @@ export default function RepConsolePage() {
               />
             ) : null}
 
-            {tab === "opendesk" ? (
+            {activeTab === "opendesk" && perms.canManageOpenDesk ? (
               <OpenDeskInbox
                 getIdToken={getIdToken}
                 onPublished={handlePublished}
@@ -434,42 +466,47 @@ export default function RepConsolePage() {
               />
             ) : null}
 
-            {tab === "setup" ? (
+            {activeTab === "setup" ? (
               <div className="space-y-4">
-                <div className="no-scrollbar flex justify-start gap-1.5 overflow-x-auto pb-0.5 sm:justify-center">
-                  {(
-                    [
-                      { id: "timetable", label: "Timetable & Courses" },
-                      { id: "venues", label: "Campus Venues" },
-                      { id: "team", label: "Course Reps" },
-                    ] as const
-                  ).map((sub) => (
-                    <button
-                      key={sub.id}
-                      type="button"
-                      onClick={() => setSetupSubTab(sub.id)}
-                      className={`shrink-0 rounded-xl px-3.5 py-2 text-xs font-semibold transition active:scale-95 ${
-                        setupSubTab === sub.id
-                          ? "bg-slate-900 text-white shadow-xs dark:bg-amber-400 dark:text-slate-950"
-                          : "border border-slate-200/80 bg-white text-slate-600 hover:bg-slate-100 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-300 dark:hover:bg-white/[0.07]"
-                      }`}
-                    >
-                      {sub.label}
-                    </button>
-                  ))}
-                </div>
+                {perms.canManageSetup ? (
+                  <div className="no-scrollbar flex justify-start gap-1.5 overflow-x-auto pb-0.5 sm:justify-center">
+                    {(
+                      [
+                        { id: "timetable", label: "Timetable & Courses" },
+                        { id: "venues", label: "Campus Venues" },
+                        { id: "team", label: "Profile & Team" },
+                      ] as const
+                    ).map((sub) => (
+                      <button
+                        key={sub.id}
+                        type="button"
+                        onClick={() => setSetupSubTab(sub.id)}
+                        className={`shrink-0 rounded-xl px-3.5 py-2 text-xs font-semibold transition active:scale-95 ${
+                          activeSetupSubTab === sub.id
+                            ? "bg-slate-900 text-white shadow-xs dark:bg-amber-400 dark:text-slate-950"
+                            : "border border-slate-200/80 bg-white text-slate-600 hover:bg-slate-100 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-300 dark:hover:bg-white/[0.07]"
+                        }`}
+                      >
+                        {sub.label}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
 
-                <div key={setupSubTab} className="animate-page-enter">
-                  {setupSubTab === "timetable" ? (
+                <div key={activeSetupSubTab} className="animate-page-enter">
+                  {activeSetupSubTab === "timetable" && perms.canManageSetup ? (
                     <TimetableManager
                       courses={data.courses}
                       venues={data.venues}
                       slots={data.slots}
                     />
                   ) : null}
-                  {setupSubTab === "venues" ? <VenueManager venues={data.venues} /> : null}
-                  {setupSubTab === "team" ? (
+                  {activeSetupSubTab === "venues" && perms.canManageSetup ? (
+                    <VenueManager venues={data.venues} />
+                  ) : null}
+                  {activeSetupSubTab === "team" ? (
                     <TeamManager
+                      key={`${currentRep.uid}-${currentRep.updatedAt || ""}`}
                       currentRep={currentRep}
                       reps={reps}
                       getIdToken={getIdToken}
