@@ -37,10 +37,10 @@ export default function VenuesPage() {
     <AppShell isOnline={data.isOnline} unreadAlertCount={unreadCount}>
       <div className="space-y-4">
         <div>
-          <h1 className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
+          <h1 className="text-xl font-bold tracking-[-0.025em] text-slate-900 dark:text-white">
             UI Campus Venue Directory
           </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-0.5 text-[13px] text-slate-500 dark:text-slate-400">
             Quick landmarks and Google Maps directions for 100L lecture theatres &amp; labs.
           </p>
         </div>
@@ -52,14 +52,14 @@ export default function VenuesPage() {
             value={queryText}
             onChange={(e) => setQueryText(e.target.value)}
             placeholder="Search SLT, LLT, Trenchard, CBT..."
-            className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm font-medium text-slate-900 outline-none focus:border-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-amber-400"
+            className="cs-surface w-full rounded-xl py-2.5 pl-10 pr-4 text-sm font-medium text-slate-900 outline-none transition focus:border-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-amber-400"
           />
         </div>
 
         {data.loading ? (
           <SkeletonList count={3} />
         ) : filtered.length === 0 ? (
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+          <div className="cs-surface rounded-2xl p-6 text-center text-sm text-slate-600 dark:text-slate-400">
             No venues match your search.
           </div>
         ) : (
@@ -67,7 +67,7 @@ export default function VenuesPage() {
             {filtered.map((venue) => (
               <article
                 key={venue.id}
-                className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900"
+                className="cs-surface rounded-2xl p-4 sm:p-5 transition-all duration-200 hover:border-slate-300/90 dark:hover:border-white/15"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div>

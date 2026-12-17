@@ -143,10 +143,8 @@ export default function ResourcesPage() {
     return (
       <article
         key={res.id}
-        className={`rounded-2xl bg-white p-4 shadow-xs transition dark:bg-slate-900 ${
-          res.pinned
-            ? "border-2 border-amber-400"
-            : "border border-slate-200 hover:border-slate-300 dark:border-slate-800 dark:hover:border-slate-700"
+        className={`cs-surface rounded-2xl p-4 sm:p-5 transition-all duration-200 hover:border-slate-300/90 dark:hover:border-white/15 ${
+          res.pinned ? "ring-2 ring-amber-400/70" : ""
         }`}
       >
         <div className="flex items-start justify-between gap-2">
@@ -273,21 +271,21 @@ export default function ResourcesPage() {
               </button>
             ) : null}
 
-            <h1 className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
+            <h1 className="text-xl font-bold tracking-[-0.025em] text-slate-900 dark:text-white">
               {selectedCourse
                 ? `${selectedCourse.code} — Study Materials`
                 : selectedCourseId
                 ? `${selectedCourseId.toUpperCase()} — Materials`
                 : "Academic Resource Library"}
             </h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-0.5 text-[13px] text-slate-500 dark:text-slate-400">
               {selectedCourse
                 ? selectedCourse.title
                 : "Tap any subject to read lecture PDFs, textbooks & past questions directly or download them."}
             </p>
           </div>
 
-          <span className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 font-mono text-xs font-bold text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
+          <span className="cs-surface rounded-xl px-3 py-1.5 font-mono text-xs font-semibold text-slate-600 dark:text-slate-300">
             {selectedCourseId
               ? `${visibleResources.length} files`
               : `${data.resources.length} total files`}
@@ -306,10 +304,11 @@ export default function ResourcesPage() {
                 ? `Search ${selectedCourse.code} notes, textbooks, past questions...`
                 : "Search PDFs, past questions, textbooks across all courses..."
             }
-            className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm font-medium text-slate-900 outline-none focus:border-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-amber-400"
+            className="cs-surface w-full rounded-xl py-2.5 pl-10 pr-4 text-sm font-medium text-slate-900 outline-none transition focus:border-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-amber-400"
           />
         </div>
 
+        <div key={selectedCourseId || "grid"} className="animate-page-enter">
         {/* VIEW A: COURSE GRID (when no course chosen & not searching) */}
         {!selectedCourseId && !searchQuery ? (
           data.loading ? (
@@ -338,7 +337,7 @@ export default function ResourcesPage() {
                           key={course.id}
                           type="button"
                           onClick={() => setSelectedCourseId(course.id)}
-                          className="group flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-xs transition hover:border-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-amber-400"
+                          className="cs-surface group flex items-center justify-between gap-3 rounded-2xl p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-slate-400/70 active:scale-[0.98] dark:hover:border-amber-400/50"
                         >
                           <div className="min-w-0">
                             <div className="flex items-center gap-2">
@@ -422,6 +421,7 @@ export default function ResourcesPage() {
             )}
           </div>
         )}
+        </div>
       </div>
 
       <ResourcePreviewModal

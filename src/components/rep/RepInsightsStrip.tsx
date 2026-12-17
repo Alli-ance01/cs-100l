@@ -56,7 +56,7 @@ export function RepInsightsStrip({
       : 100;
 
   return (
-    <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+    <div className="animate-page-enter cs-surface space-y-3 rounded-2xl p-4 sm:p-5">
       {/* 4 Clean KPI Cells */}
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
         <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-3 dark:border-slate-800 dark:bg-slate-950/70">

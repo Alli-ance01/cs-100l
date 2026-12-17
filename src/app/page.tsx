@@ -187,7 +187,7 @@ export default function HomePage() {
       unreadAlertCount={unreadCount}
       upcomingTaskCount={upcomingTasks.length}
     >
-      <div className="space-y-3.5">
+      <div className="space-y-4">
         <NowNextCard
           result={nowNext}
           nowMinutes={nowMinutes}
@@ -199,7 +199,7 @@ export default function HomePage() {
         />
 
         {highlightNotice || urgentTask ? (
-          <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
+          <div className="cs-surface divide-y divide-slate-100 overflow-hidden rounded-2xl dark:divide-white/[0.06]">
             {highlightNotice ? (
               <Link
                 href="/updates"
@@ -264,10 +264,10 @@ export default function HomePage() {
           <button
             type="button"
             onClick={() => setSelectedDay("today")}
-            className={`relative shrink-0 rounded-xl px-3.5 py-2 text-xs font-extrabold transition ${
+            className={`relative shrink-0 rounded-xl px-3.5 py-2 text-[12.5px] font-semibold transition active:scale-95 ${
               selectedDay === "today"
-                ? "bg-slate-900 text-white dark:bg-amber-400 dark:text-slate-950"
-                : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                ? "bg-slate-900 text-white shadow-xs dark:bg-amber-400 dark:text-slate-950"
+                : "border border-slate-200/80 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-slate-300 dark:hover:bg-white/[0.07]"
             }`}
           >
             Today
@@ -282,10 +282,10 @@ export default function HomePage() {
                 key={dayNum}
                 type="button"
                 onClick={() => setSelectedDay(dayNum)}
-                className={`relative shrink-0 rounded-xl px-3 py-2 text-xs font-bold transition ${
+                className={`relative shrink-0 rounded-xl px-3.5 py-2 text-[12.5px] font-semibold transition active:scale-95 ${
                   selectedDay === dayNum
-                    ? "bg-slate-900 text-white dark:bg-amber-400 dark:text-slate-950"
-                    : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                    ? "bg-slate-900 text-white shadow-xs dark:bg-amber-400 dark:text-slate-950"
+                    : "border border-slate-200/80 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-slate-300 dark:hover:bg-white/[0.07]"
                 }`}
               >
                 {SHORT_DAY_NAMES[dayNum]}

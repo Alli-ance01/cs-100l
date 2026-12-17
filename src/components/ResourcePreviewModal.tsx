@@ -32,11 +32,11 @@ export function ResourcePreviewModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-0 backdrop-blur-xs sm:p-4"
+      className="animate-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-0 backdrop-blur-xs sm:p-4"
       onClick={onClose}
     >
       <div
-        className="flex h-full w-full max-w-4xl flex-col overflow-hidden bg-white shadow-2xl dark:bg-slate-950 sm:h-[90vh] sm:rounded-2xl sm:border sm:border-slate-700"
+        className="animate-modal-enter flex h-full w-full max-w-4xl flex-col overflow-hidden bg-white shadow-2xl dark:bg-slate-950 sm:h-[90vh] sm:rounded-2xl sm:border sm:border-slate-700"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Reader Toolbar */}

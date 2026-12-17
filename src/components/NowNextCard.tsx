@@ -27,24 +27,24 @@ export function NowNextCard({
 }: NowNextCardProps) {
   if (result.kind === "empty") {
     return (
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+      <div className="cs-surface rounded-2xl p-5">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400 dark:text-slate-500">
             Today&apos;s Status
           </span>
-          <span className="font-mono text-xs font-semibold text-slate-400 tabular-nums dark:text-slate-500">
+          <span className="font-mono text-xs font-medium text-slate-400 tabular-nums dark:text-slate-500">
             {clockLabel} WAT
           </span>
         </div>
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-[15px] font-semibold tracking-[-0.015em] text-slate-800 dark:text-slate-100">
             No lectures scheduled for today.
           </p>
           {onPreviewTomorrow ? (
             <button
               type="button"
               onClick={onPreviewTomorrow}
-              className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-800 dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 active:scale-[0.98] dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300"
             >
               Preview Next Day <ArrowRight className="h-3.5 w-3.5" />
             </button>
@@ -56,24 +56,25 @@ export function NowNextCard({
 
   if (result.kind === "done" || !result.session) {
     return (
-      <div className="rounded-2xl border border-emerald-200 bg-white p-4 shadow-xs dark:border-emerald-500/30 dark:bg-slate-900">
+      <div className="cs-surface rounded-2xl p-5">
         <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wide text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
             All Done for Today
           </span>
-          <span className="font-mono text-xs font-semibold text-slate-400 tabular-nums dark:text-slate-500">
+          <span className="font-mono text-xs font-medium text-slate-400 tabular-nums dark:text-slate-500">
             {clockLabel} WAT
           </span>
         </div>
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-[15px] font-semibold tracking-[-0.015em] text-slate-800 dark:text-slate-100">
             All scheduled classes for today have wrapped up.
           </p>
           {onPreviewTomorrow ? (
             <button
               type="button"
               onClick={onPreviewTomorrow}
-              className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-800 dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 active:scale-[0.98] dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300"
             >
               Check Next Day <ArrowRight className="h-3.5 w-3.5" />
             </button>
@@ -97,13 +98,21 @@ export function NowNextCard({
   }
 
   return (
-    <div className="rounded-2xl border-2 border-slate-900 bg-[#090D16] p-4 text-white shadow-sm dark:border-slate-700">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="relative overflow-hidden rounded-2xl border border-slate-800/90 bg-gradient-to-br from-[#0D1323] via-[#0A0F1D] to-[#11192C] p-5 text-white shadow-[0_12px_36px_-14px_rgba(9,13,22,0.55)] ring-1 ring-inset ring-white/[0.06]">
+      {/* Subtle top-right ambient glow */}
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none absolute -right-12 -top-12 h-36 w-36 rounded-full blur-3xl ${
+          isOngoing ? "bg-emerald-400/20" : "bg-amber-400/18"
+        }`}
+      />
+
+      <div className="relative flex flex-wrap items-center justify-between gap-2">
         <span
-          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wide ${
+          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold tracking-wide ${
             isOngoing
-              ? "bg-emerald-400 text-slate-950"
-              : "bg-amber-400 text-slate-950"
+              ? "bg-emerald-400/95 text-slate-950"
+              : "bg-amber-400/95 text-slate-950"
           }`}
         >
           <Clock className="h-3 w-3" />
@@ -112,20 +121,20 @@ export function NowNextCard({
             : `Next Up · in ${formatDurationMinutes(result.minutesDelta)}`}
         </span>
 
-        <span className="font-mono text-xs font-semibold text-slate-300 tabular-nums">
+        <span className="font-mono text-xs font-medium text-slate-300/90 tabular-nums">
           {formatTime12h(s.startTime)} – {formatTime12h(s.endTime)}
         </span>
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+      <div className="relative mt-3.5 flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <h2 className="text-lg font-extrabold leading-tight tracking-tight">
-            {s.courseCode}
-            <span className="ml-2 text-sm font-medium text-slate-300">
+          <h2 className="text-xl font-bold leading-snug tracking-[-0.025em]">
+            <span className="font-mono">{s.courseCode}</span>
+            <span className="ml-2 text-[15px] font-medium text-slate-300">
               {s.impromptuTitle || s.courseTitle}
             </span>
           </h2>
-          <p className="mt-0.5 text-xs text-slate-400">
+          <p className="mt-1 text-xs font-medium text-slate-400">
             {s.lecturer}
             {isVirtual ? ` · ${getPlatformLabel(s.platform)}` : ""}
           </p>
@@ -136,7 +145,7 @@ export function NowNextCard({
             href={s.meetingUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-sky-400 px-3.5 py-2 text-xs font-extrabold text-slate-950 transition hover:bg-sky-300"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-sky-400 px-4 py-2.5 text-xs font-bold text-slate-950 shadow-xs transition hover:bg-sky-300 active:scale-[0.98]"
           >
             <Video className="h-3.5 w-3.5" />
             Join {getPlatformLabel(s.platform)}
@@ -146,7 +155,7 @@ export function NowNextCard({
           <button
             type="button"
             onClick={() => onSelectVenue(s.venue, s.customVenueName)}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-white/15 px-3 py-2 text-xs font-extrabold text-amber-300 transition hover:bg-white/25"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-white/10 px-3.5 py-2 text-xs font-semibold text-amber-300 ring-1 ring-inset ring-white/15 transition hover:bg-white/15 active:scale-[0.98]"
           >
             <MapPin className="h-3.5 w-3.5" />
             {isVirtual ? getPlatformLabel(s.platform) : s.venue?.shortCode || venueLabel}
@@ -155,22 +164,22 @@ export function NowNextCard({
       </div>
 
       {isOngoing ? (
-        <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-white/15">
+        <div className="relative mt-4 h-1.5 w-full overflow-hidden rounded-full bg-white/12">
           <div
-            className="h-full rounded-full bg-emerald-400 transition-all"
+            className="h-full rounded-full bg-emerald-400 transition-all duration-500"
             style={{ width: `${progressPct}%` }}
           />
         </div>
       ) : null}
 
       {s.meetingCode ? (
-        <div className="mt-2.5 rounded-xl bg-white/10 px-3 py-1.5 font-mono text-xs font-semibold text-sky-200">
+        <div className="relative mt-3 rounded-xl bg-white/[0.07] px-3 py-2 font-mono text-xs font-medium text-sky-200 ring-1 ring-inset ring-white/[0.08]">
           ID / Passcode: {s.meetingCode}
         </div>
       ) : null}
 
       {s.status !== "normal" && s.status !== "virtual_link" ? (
-        <div className="mt-2.5 rounded-xl bg-white/10 px-3 py-2 text-xs font-semibold text-amber-200">
+        <div className="relative mt-3 rounded-xl bg-amber-400/12 px-3 py-2 text-xs font-medium text-amber-200 ring-1 ring-inset ring-amber-400/20">
           {s.status === "venue_changed" && `Venue changed → ${venueLabel}`}
           {s.status === "cancelled" && "Class cancelled for today"}
           {s.status === "delayed" &&

@@ -281,26 +281,30 @@ export default function OpenDeskPage() {
     >
       <div className="space-y-4">
         {/* Hero Card */}
-        <section className="rounded-2xl border-2 border-slate-900 bg-[#090D16] p-4 text-white shadow-sm dark:border-slate-700">
-          <div className="flex items-start justify-between gap-3">
+        <section className="relative overflow-hidden rounded-2xl border border-slate-800/90 bg-gradient-to-br from-[#0F1528] via-[#0A0F1D] to-[#13182E] p-5 text-white shadow-[0_12px_36px_-14px_rgba(9,13,22,0.55)] ring-1 ring-inset ring-white/[0.06]">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-indigo-500/20 blur-3xl"
+          />
+          <div className="relative flex items-start justify-between gap-3">
             <div>
-              <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-400 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wide text-slate-950">
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/95 px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-slate-950">
                 <MessageSquareHeart className="h-3.5 w-3.5" />
                 OpenDesk · CSDesk 2K31
               </div>
-              <h1 className="mt-2 text-lg font-extrabold tracking-tight">
+              <h1 className="mt-2.5 text-xl font-bold tracking-[-0.025em]">
                 Speak Freely. Get Official Answers.
               </h1>
-              <p className="mt-1 text-xs leading-relaxed text-slate-300">
+              <p className="mt-1.5 text-[13px] leading-relaxed text-slate-300">
                 Submit anonymous feedback, LMS issues, complaints, or suggestions directly
                 to your Course Rep &amp; Assistant. Everything starts{" "}
-                <strong className="text-white">100% private</strong> — helpful Q&amp;As
-                are published anonymously below.
+                <strong className="font-semibold text-white">100% private</strong> —
+                helpful Q&amp;As are published anonymously below.
               </p>
             </div>
           </div>
 
-          <div className="mt-3.5 grid grid-cols-3 gap-1.5 rounded-xl bg-white/10 p-1">
+          <div className="relative mt-4 grid grid-cols-3 gap-1.5 rounded-xl bg-white/[0.08] p-1">
             {(
               [
                 { id: "board", label: `Board (${data.openDeskPublic.length})` },
@@ -312,7 +316,7 @@ export default function OpenDeskPage() {
                 key={t.id}
                 type="button"
                 onClick={() => setTab(t.id)}
-                className={`rounded-lg py-2 text-xs font-extrabold transition ${
+                className={`rounded-lg py-2 text-xs font-semibold transition active:scale-[0.98] ${
                   tab === t.id
                     ? "bg-white text-slate-950 shadow-xs dark:bg-amber-400"
                     : "text-slate-200 hover:bg-white/10"
@@ -324,6 +328,7 @@ export default function OpenDeskPage() {
           </div>
         </section>
 
+        <div key={tab} className="animate-page-enter">
         {/* TAB 1: PUBLIC ANSWERED BOARD */}
         {tab === "board" ? (
           <div className="space-y-3">
@@ -756,6 +761,7 @@ export default function OpenDeskPage() {
             )}
           </div>
         ) : null}
+        </div>
       </div>
     </AppShell>
   );

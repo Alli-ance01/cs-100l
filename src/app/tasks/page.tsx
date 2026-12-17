@@ -156,17 +156,17 @@ export default function TasksPage() {
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h1 className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
+            <h1 className="text-xl font-bold tracking-[-0.025em] text-slate-900 dark:text-white">
               Tasks, Assignments &amp; LMS
             </h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-0.5 text-[13px] text-slate-500 dark:text-slate-400">
               LMS discussions, quizzes, and coursework posted by your Course Reps. Check
               items off as you finish them.
             </p>
           </div>
 
-          <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5 dark:border-slate-800 dark:bg-slate-900">
-            <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
+          <div className="cs-surface flex items-center gap-2 rounded-xl px-3 py-1.5">
+            <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
               Show Done ({doneIds.length})
             </span>
             <Toggle size="sm" checked={showCompleted} onChange={setShowCompleted} />
@@ -224,9 +224,9 @@ export default function TasksPage() {
               return (
                 <article
                   key={task.id}
-                  className={`rounded-2xl border bg-white p-4 shadow-xs transition dark:bg-slate-900 ${
+                  className={`cs-surface rounded-2xl p-4 sm:p-5 transition-all duration-200 ${
                     isDone
-                      ? "border-slate-200 opacity-65 dark:border-slate-800"
+                      ? "opacity-65"
                       : task.pinned
                       ? "border-amber-400 border-2"
                       : due.urgent

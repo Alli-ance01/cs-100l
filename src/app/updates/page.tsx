@@ -90,10 +90,8 @@ export default function UpdatesPage() {
     return (
       <article
         key={alert.id}
-        className={`rounded-2xl bg-white p-4 shadow-xs dark:bg-slate-900 ${
-          highlightPinned
-            ? "border-2 border-amber-400"
-            : "border border-slate-200 dark:border-slate-800"
+        className={`cs-surface rounded-2xl p-4 sm:p-5 transition-all duration-200 ${
+          highlightPinned ? "ring-2 ring-amber-400/75" : ""
         }`}
       >
         <div className="flex items-start justify-between gap-2">
@@ -183,10 +181,10 @@ export default function UpdatesPage() {
     >
       <div className="space-y-4">
         <div>
-          <h1 className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
+          <h1 className="text-xl font-bold tracking-[-0.025em] text-slate-900 dark:text-white">
             Announcements &amp; Live Notices
           </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-0.5 text-[13px] text-slate-500 dark:text-slate-400">
             Official departmental info, virtual class links, deadlines, and urgent rep
             alerts.
           </p>

@@ -1,4 +1,4 @@
-const CACHE_NAME = "csdesk-shell-v7";
+const CACHE_NAME = "csdesk-shell-v8";
 const SHELL_URLS = [
   "/",
   "/tasks",

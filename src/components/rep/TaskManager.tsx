@@ -414,13 +414,13 @@ export function TaskManager({
       {/* Edit Task Modal */}
       {editingTask ? (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-xs sm:items-center sm:p-4"
+          className="animate-backdrop-enter fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-xs sm:items-center sm:p-4"
           onClick={() => !savingEdit && setEditingTask(null)}
         >
           <form
             onSubmit={handleSaveEdit}
             onClick={(e) => e.stopPropagation()}
-            className="max-h-[90vh] w-full max-w-lg space-y-3 overflow-y-auto rounded-t-3xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-800 dark:bg-slate-900 sm:rounded-2xl"
+            className="animate-modal-enter cs-surface max-h-[90vh] w-full max-w-lg space-y-3 overflow-y-auto rounded-t-3xl p-5 shadow-2xl sm:rounded-2xl"
           >
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
