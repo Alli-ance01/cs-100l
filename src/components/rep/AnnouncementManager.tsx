@@ -13,6 +13,11 @@ interface AnnouncementManagerProps {
   getIdToken: () => Promise<string>;
   courses: Course[];
   alerts: AlertItem[];
+  cohortId?: string;
+  cohortLabel?: string;
+  facultyId?: string;
+  facultyName?: string;
+  isSuperAdmin?: boolean;
   onPublished: (res: {
     pushSentCount: number;
     pushWarning?: string;
@@ -27,6 +32,11 @@ export function AnnouncementManager({
   getIdToken,
   courses,
   alerts,
+  cohortId,
+  cohortLabel = "CS 100L",
+  facultyId,
+  facultyName = "Faculty of Computing",
+  isSuperAdmin = false,
   onPublished,
 }: AnnouncementManagerProps) {
   const toast = useToast();
@@ -64,14 +74,27 @@ export function AnnouncementManager({
 
   const audienceOptions = useMemo(
     () => [
-      { value: "", label: "All CS 100L Students", sublabel: "Department-wide notice" },
+      {
+        value: "",
+        label: `All ${cohortLabel} Students`,
+        sublabel: "Department-wide notice",
+      },
+      ...(isSuperAdmin
+        ? [
+            {
+              value: "__faculty__",
+              label: `All ${facultyName}`,
+              sublabel: "Faculty-wide broadcast across all enabled departments",
+            },
+          ]
+        : []),
       ...courses.map((c) => ({
         value: c.id,
         label: `Only ${c.code} Students`,
         sublabel: c.title,
       })),
     ],
-    [courses]
+    [courses, cohortLabel, facultyName, isSuperAdmin]
   );
 
   const openEditModal = (alert: AlertItem) => {
@@ -128,6 +151,7 @@ export function AnnouncementManager({
     setBusy(true);
     try {
       const token = await getIdToken();
+      const isFacultyWide = courseId === "__faculty__" && isSuperAdmin;
       const res = await fetch("/api/alerts/publish", {
         method: "POST",
         headers: {
@@ -138,7 +162,13 @@ export function AnnouncementManager({
           mode: "general",
           headline: headline.trim(),
           details: details.trim(),
-          courseId: courseId || undefined,
+          scope: isFacultyWide ? "faculty" : courseId ? "course" : "cohort",
+          ...(isFacultyWide
+            ? { targetFacultyId: facultyId }
+            : !courseId && cohortId
+            ? { targetCohortId: cohortId }
+            : {}),
+          courseId: !isFacultyWide && courseId ? courseId : undefined,
           pinned,
           linkUrl: linkUrl.trim() || undefined,
           linkLabel: linkLabel.trim() || undefined,

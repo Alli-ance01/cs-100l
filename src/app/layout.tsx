@@ -1,6 +1,7 @@
 import "@fontsource-variable/plus-jakarta-sans";
 import "@fontsource-variable/jetbrains-mono";
 import type { Metadata, Viewport } from "next";
+import { PlatformProvider } from "@/components/PlatformProvider";
 import { SwRegistrar } from "@/components/SwRegistrar";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { ToastProvider } from "@/components/ToastProvider";
@@ -57,7 +58,9 @@ export default function RootLayout({
       <body className="min-h-screen bg-[#f7f8fa] text-slate-900 antialiased transition-colors duration-300 dark:bg-[#070a12] dark:text-slate-100">
         <SwRegistrar />
         <ThemeProvider>
-          <ToastProvider>{children}</ToastProvider>
+          <PlatformProvider>
+            <ToastProvider>{children}</ToastProvider>
+          </PlatformProvider>
         </ThemeProvider>
       </body>
     </html>

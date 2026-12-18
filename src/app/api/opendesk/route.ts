@@ -4,9 +4,17 @@ import { z } from "zod";
 import {
   getFirebaseAdmin,
   isFirebaseAdminConfigured,
+  loadPlatformRegistry,
   RepAuthError,
   verifyRepFromRequest,
 } from "@/lib/firebase-admin";
+import {
+  DEFAULT_COHORT_ID,
+  doesOpenDeskBelongToCohort,
+  getEffectiveRepCohortId,
+  getRepCohortBadge,
+} from "@/lib/platform";
+import { filterMatchingSubscriptions } from "@/lib/push-filter";
 import { resolveRepPermissions } from "@/lib/rep-permissions";
 import { getLagosTodayISO } from "@/lib/time";
 import type {
@@ -20,6 +28,7 @@ import { configureVapid, sendHighUrgencyPush } from "@/lib/web-push-server";
 export const maxDuration = 30;
 
 const SubmitOpenDeskSchema = z.object({
+  cohortId: z.string().min(1).max(60).optional(),
   category: z.enum(["academics", "lms_portal", "welfare", "suggestion", "urgent"]),
   subject: z.string().min(3).max(120),
   message: z.string().min(8).max(1500),
@@ -70,6 +79,7 @@ export async function POST(req: Request) {
     const nowISO = new Date().toISOString();
 
     const submissionData: Omit<OpenDeskSubmission, "id"> = {
+      cohortId: d.cohortId || DEFAULT_COHORT_ID,
       trackingCode,
       category: d.category,
       subject: d.subject.trim(),
@@ -114,18 +124,27 @@ export async function GET(req: Request) {
     if (!resolveRepPermissions(rep).canManageOpenDesk) {
       return NextResponse.json({ error: "Access unavailable." }, { status: 403 });
     }
+    const reqUrl = new URL(req.url);
+    const requestedCohortId = reqUrl.searchParams.get("cohortId")?.trim();
+    const activeCohortId =
+      rep.isSuperAdmin && requestedCohortId
+        ? requestedCohortId
+        : getEffectiveRepCohortId(rep);
+
     const snap = await db
       .collection("openDeskSubmissions")
       .orderBy("createdAt", "desc")
-      .limit(100)
+      .limit(150)
       .get();
 
-    const submissions: OpenDeskSubmission[] = snap.docs.map((d) => ({
-      id: d.id,
-      ...(d.data() as Omit<OpenDeskSubmission, "id">),
-    }));
+    const submissions: OpenDeskSubmission[] = snap.docs
+      .map((d) => ({
+        id: d.id,
+        ...(d.data() as Omit<OpenDeskSubmission, "id">),
+      }))
+      .filter((item) => doesOpenDeskBelongToCohort(item, activeCohortId));
 
-    return NextResponse.json({ submissions });
+    return NextResponse.json({ submissions, activeCohortId });
   } catch (err) {
     if (err instanceof RepAuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
@@ -158,6 +177,14 @@ export async function PATCH(req: Request) {
     }
 
     const current = subSnap.data() as Omit<OpenDeskSubmission, "id">;
+    const itemCohortId = current.cohortId || DEFAULT_COHORT_ID;
+    if (!rep.isSuperAdmin && itemCohortId !== getEffectiveRepCohortId(rep)) {
+      return NextResponse.json(
+        { error: "This OpenDesk submission belongs to another department." },
+        { status: 403 }
+      );
+    }
+
     const nowISO = new Date().toISOString();
     const repReply = d.repReply !== undefined ? d.repReply.trim() : current.repReply;
     const nextStatus =
@@ -181,6 +208,7 @@ export async function PATCH(req: Request) {
 
     if (nextIsPublic) {
       const publicData: Omit<OpenDeskPublicItem, "id"> = {
+        cohortId: itemCohortId,
         submissionId: d.id,
         category: current.category,
         subject: current.subject,
@@ -223,16 +251,24 @@ export async function PATCH(req: Request) {
         ...(appUrl ? [`OpenDesk Board: ${appUrl}/opendesk`] : []),
       ].join("\n");
 
+      const { cohorts } = await loadPlatformRegistry(db);
+      const targetCohortObj = cohorts.find((c) => c.id === itemCohortId);
+      const repCohortBadge = getRepCohortBadge(rep, cohorts);
+
       const vapid = configureVapid();
       if (!vapid.ok) {
         pushWarning = vapid.reason;
       } else {
         const subsSnap = await db.collection("pushSubscriptions").get();
         const allSubs = subsSnap.docs.map((docSnap) => docSnap.data() as PushSubscriptionRecord);
+        const targets = filterMatchingSubscriptions(allSubs, {
+          scope: "cohort",
+          cohortId: itemCohortId,
+        });
         const staleIds: string[] = [];
 
         await Promise.all(
-          allSubs.map(async (sub) => {
+          targets.map(async (sub) => {
             const res = await sendHighUrgencyPush(
               { endpoint: sub.endpoint, keys: sub.keys },
               {
@@ -257,6 +293,9 @@ export async function PATCH(req: Request) {
 
       const alertData: Omit<AlertItem, "id"> = {
         date: getLagosTodayISO(),
+        scope: "cohort",
+        cohortId: itemCohortId,
+        ...(targetCohortObj ? { facultyId: targetCohortObj.facultyId } : {}),
         courseCode: "OpenDesk",
         type: "opendesk",
         headline,
@@ -265,6 +304,7 @@ export async function PATCH(req: Request) {
         createdByUid: rep.uid,
         createdByName: rep.name,
         createdByRole: rep.role,
+        createdByCohortLabel: repCohortBadge,
         createdAt: nowISO,
         pushSentCount,
       };
@@ -303,6 +343,15 @@ export async function DELETE(req: Request) {
     const snap = await subRef.get();
     if (snap.exists) {
       const data = snap.data() as Omit<OpenDeskSubmission, "id">;
+      if (
+        !rep.isSuperAdmin &&
+        (data.cohortId || DEFAULT_COHORT_ID) !== getEffectiveRepCohortId(rep)
+      ) {
+        return NextResponse.json(
+          { error: "This OpenDesk submission belongs to another department." },
+          { status: 403 }
+        );
+      }
       if (data.publicDocId) {
         await db.collection("openDeskPublic").doc(data.publicDocId).delete();
       }

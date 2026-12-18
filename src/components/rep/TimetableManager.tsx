@@ -10,8 +10,10 @@ import { Toggle } from "@/components/ui/Toggle";
 import { getFriendlyErrorMessage } from "@/lib/errors";
 import { getFirebaseClient } from "@/lib/firebase-client";
 import { getPlatformLabel, PLATFORM_LABELS } from "@/lib/platforms";
+import { getCourseEffectivePoolId } from "@/lib/platform";
 import { DAY_NAMES, formatTime12h } from "@/lib/time";
 import type {
+  Cohort,
   Course,
   DeliveryMode,
   ScheduleSlot,
@@ -24,17 +26,31 @@ interface TimetableManagerProps {
   courses: Course[];
   venues: Venue[];
   slots: ScheduleSlot[];
+  activeCohort?: Cohort;
+  isSuperAdmin?: boolean;
+  allowSharedSetupEdits?: boolean;
 }
 
 const INPUT_CLS =
   "w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-amber-400";
 
-export function TimetableManager({ courses, venues, slots }: TimetableManagerProps) {
+export function TimetableManager({
+  courses,
+  venues,
+  slots,
+  activeCohort,
+  isSuperAdmin = false,
+  allowSharedSetupEdits = false,
+}: TimetableManagerProps) {
   const toast = useToast();
   const [code, setCode] = useState("");
   const [title, setTitle] = useState("");
   const [lecturer, setLecturer] = useState("");
   const [isElective, setIsElective] = useState(false);
+  const canEditShared = isSuperAdmin || allowSharedSetupEdits;
+  const [shareAcrossPool, setShareAcrossPool] = useState(
+    Boolean(activeCohort?.curriculumPoolId && canEditShared)
+  );
   const [savingCourse, setSavingCourse] = useState(false);
   const [savingSlot, setSavingSlot] = useState(false);
   const [confirmDeleteKey, setConfirmDeleteKey] = useState<string | null>(null);
@@ -79,12 +95,17 @@ export function TimetableManager({ courses, venues, slots }: TimetableManagerPro
     try {
       const normalizedCode = code.trim().toUpperCase();
       const id = code.trim().toLowerCase().replace(/\s+/g, "-");
+      const useSharedPool = Boolean(
+        shareAcrossPool && canEditShared && activeCohort?.curriculumPoolId
+      );
       await setDoc(doc(client.db, "courses", id), {
         code: normalizedCode,
         title: title.trim(),
         units: 3,
         isElective,
         lecturer: lecturer.trim() || "TBA",
+        curriculumPoolId: useSharedPool ? activeCohort?.curriculumPoolId || null : null,
+        ...(!useSharedPool && activeCohort ? { cohortIds: [activeCohort.id] } : {}),
         active: true,
       });
       setCode("");
@@ -139,6 +160,12 @@ export function TimetableManager({ courses, venues, slots }: TimetableManagerPro
   };
 
   const handleDeleteSlot = async (slotId: string) => {
+    const slot = slots.find((s) => s.id === slotId);
+    const slotCourse = slot ? courses.find((c) => c.id === slot.courseId) : null;
+    if (slotCourse && getCourseEffectivePoolId(slotCourse) && !canEditShared) {
+      toast.info("Shared faculty timetable slots are centrally protected.");
+      return;
+    }
     const key = `slot_${slotId}`;
     if (confirmDeleteKey !== key) {
       setConfirmDeleteKey(key);
@@ -157,6 +184,11 @@ export function TimetableManager({ courses, venues, slots }: TimetableManagerPro
   };
 
   const handleDeleteCourse = async (courseId: string) => {
+    const targetCourse = courses.find((c) => c.id === courseId);
+    if (targetCourse && getCourseEffectivePoolId(targetCourse) && !canEditShared) {
+      toast.info("Shared faculty courses are centrally protected.");
+      return;
+    }
     const key = `course_${courseId}`;
     if (confirmDeleteKey !== key) {
       setConfirmDeleteKey(key);
@@ -227,6 +259,14 @@ export function TimetableManager({ courses, venues, slots }: TimetableManagerPro
             onChange={setIsElective}
             label="Elective"
           />
+          {activeCohort?.curriculumPoolId && canEditShared ? (
+            <Toggle
+              size="sm"
+              checked={shareAcrossPool}
+              onChange={setShareAcrossPool}
+              label={`Shared (${activeCohort.curriculumPoolId})`}
+            />
+          ) : null}
           <button
             type="submit"
             disabled={savingCourse}

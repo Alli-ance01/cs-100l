@@ -3,6 +3,7 @@
 import { Bell, BellOff, Download, Filter, Smartphone } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { InstallAppModal, type InstallPlatform } from "@/components/InstallAppModal";
+import { usePlatform } from "@/components/PlatformProvider";
 import { useToast } from "@/components/ToastProvider";
 import { Toggle } from "@/components/ui/Toggle";
 import { getFriendlyErrorMessage } from "@/lib/errors";
@@ -32,6 +33,7 @@ export function PushAlertBar({
   onOpenFilter,
 }: PushAlertBarProps) {
   const toast = useToast();
+  const { activeCohort, config } = usePlatform();
   const [status, setStatus] = useState<PushDeviceStatus>("checking");
   const [busy, setBusy] = useState(false);
   const [isStandalone, setIsStandalone] = useState(true);
@@ -41,10 +43,15 @@ export function PushAlertBar({
     null
   );
   const courseIdsRef = useRef<string[] | null>(selectedCourseIds);
+  const scopeRef = useRef({ cohortId: activeCohort.id, facultyId: activeCohort.facultyId });
 
   useEffect(() => {
     courseIdsRef.current = selectedCourseIds;
   }, [selectedCourseIds]);
+
+  useEffect(() => {
+    scopeRef.current = { cohortId: activeCohort.id, facultyId: activeCohort.facultyId };
+  }, [activeCohort.id, activeCohort.facultyId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -58,7 +65,11 @@ export function PushAlertBar({
         setIsStandalone(standalone);
         setInstallPrompt(getDeferredInstallPrompt());
       }
-      const nextStatus = await detectDevicePushStatus(courseIdsRef.current, syncExisting);
+      const nextStatus = await detectDevicePushStatus(
+        courseIdsRef.current,
+        syncExisting,
+        scopeRef.current
+      );
       if (!cancelled) setStatus(nextStatus);
     };
 
@@ -81,13 +92,16 @@ export function PushAlertBar({
       unsubInstall();
       window.removeEventListener(PUSH_UPDATED_EVENT, onPushUpdated);
     };
-  }, []);
+  }, [activeCohort.id]);
 
   const handleToggleAlerts = async (turnOn: boolean) => {
     setBusy(true);
     try {
       if (turnOn) {
-        const res = await subscribeDeviceToPush(selectedCourseIds);
+        const res = await subscribeDeviceToPush(selectedCourseIds, {
+          cohortId: activeCohort.id,
+          facultyId: activeCohort.facultyId,
+        });
         setStatus(res.status);
         if (res.status === "enabled") {
           toast.success("Instant alerts enabled on this device!");
@@ -117,7 +131,7 @@ export function PushAlertBar({
       if (outcome === "accepted") {
         setInstallPrompt(null);
         setIsStandalone(true);
-        toast.success("CSDesk installed to your home screen!");
+        toast.success(`${config.brandName || "CSDesk"} installed to your home screen!`);
       }
       return;
     }

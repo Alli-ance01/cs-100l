@@ -103,9 +103,15 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array {
   return outputArray;
 }
 
+export interface PushSubscriptionScope {
+  cohortId?: string;
+  facultyId?: string;
+}
+
 export async function detectDevicePushStatus(
   courseIds: string[] | null,
-  syncExisting = true
+  syncExisting = true,
+  scope?: PushSubscriptionScope
 ): Promise<PushDeviceStatus> {
   if (typeof window === "undefined") return "checking";
 
@@ -142,6 +148,8 @@ export async function detectDevicePushStatus(
           body: JSON.stringify({
             subscription: sub.toJSON(),
             courseIds,
+            ...(scope?.cohortId ? { cohortId: scope.cohortId } : {}),
+            ...(scope?.facultyId ? { facultyId: scope.facultyId } : {}),
           }),
         }).catch(() => undefined);
       }
@@ -154,7 +162,8 @@ export async function detectDevicePushStatus(
 }
 
 export async function subscribeDeviceToPush(
-  courseIds: string[] | null
+  courseIds: string[] | null,
+  scope?: PushSubscriptionScope
 ): Promise<{ status: "enabled" | "denied" }> {
   const vapidKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
   if (!vapidKey) {
@@ -189,6 +198,8 @@ export async function subscribeDeviceToPush(
     body: JSON.stringify({
       subscription: subscription.toJSON(),
       courseIds,
+      ...(scope?.cohortId ? { cohortId: scope.cohortId } : {}),
+      ...(scope?.facultyId ? { facultyId: scope.facultyId } : {}),
     }),
   });
 

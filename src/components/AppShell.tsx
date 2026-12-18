@@ -6,18 +6,24 @@ import {
   BookOpen,
   CalendarDays,
   CheckSquare,
+  ChevronDown,
+  Eye,
+  GraduationCap,
   MapPin,
   MessageSquareHeart,
   Moon,
   ShieldCheck,
   Sun,
   WifiOff,
+  X,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { BrandLogo } from "./BrandLogo";
+import { DepartmentSwitcherModal } from "./DepartmentSwitcherModal";
 import { LivePushToast } from "./LivePushToast";
+import { usePlatform } from "./PlatformProvider";
 import { useTheme } from "./ThemeProvider";
 
 interface AppShellProps {
@@ -35,8 +41,19 @@ export function AppShell({
 }: AppShellProps) {
   const pathname = usePathname();
   const { theme, toggleTheme } = useTheme();
+  const {
+    multiDeptActive,
+    activeCohort,
+    activeDepartment,
+    isPreviewMode,
+    exitPreviewMode,
+  } = usePlatform();
+  const [deptPickerOpen, setDeptPickerOpen] = useState(false);
+
   const isOpenDeskMode = pathname.startsWith("/opendesk");
   const isRepMode = pathname.startsWith("/rep");
+  const isHqMode = pathname.startsWith("/hq");
+  const isConsoleMode = isRepMode || isHqMode;
 
   const bottomNav = [
     { href: "/", label: "Schedule", icon: CalendarDays, badge: 0 },
@@ -46,7 +63,7 @@ export function AppShell({
     { href: "/opendesk", label: "OpenDesk", icon: MessageSquareHeart, badge: 0 },
   ];
 
-  const canvasClass = isRepMode
+  const canvasClass = isConsoleMode
     ? "cs-canvas-rep"
     : isOpenDeskMode
     ? "cs-canvas-opendesk"
@@ -57,6 +74,37 @@ export function AppShell({
       className={`min-h-screen bg-[#f7f8fa] pb-24 text-slate-900 transition-colors duration-300 dark:bg-[#070a12] dark:text-slate-100 sm:pb-12 ${canvasClass}`}
     >
       <LivePushToast />
+      <DepartmentSwitcherModal
+        open={deptPickerOpen}
+        onClose={() => setDeptPickerOpen(false)}
+      />
+
+      {isPreviewMode && !isHqMode ? (
+        <div className="border-b border-amber-300/70 bg-amber-400/95 px-4 py-1.5 text-xs font-semibold text-slate-950">
+          <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5">
+              <Eye className="h-3.5 w-3.5" />
+              Previewing <strong>{activeDepartment.name} ({activeCohort.level}L)</strong>
+            </span>
+            <div className="flex items-center gap-2">
+              <Link
+                href="/hq"
+                className="rounded-lg bg-slate-950/15 px-2 py-0.5 text-[11px] font-bold hover:bg-slate-950/25"
+              >
+                Back to HQ
+              </Link>
+              <button
+                type="button"
+                onClick={exitPreviewMode}
+                className="inline-flex items-center gap-1 rounded-lg bg-slate-950 px-2 py-0.5 text-[11px] font-bold text-amber-300 hover:bg-slate-900"
+              >
+                <X className="h-3 w-3" />
+                Exit
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       <header className="sticky top-0 z-30 border-b border-slate-200/75 bg-white/80 backdrop-blur-xl transition-colors duration-300 dark:border-white/[0.07] dark:bg-[#080C16]/80">
         <div className="mx-auto max-w-3xl px-4 py-3 sm:px-5">
@@ -92,7 +140,7 @@ export function AppShell({
                 )}
               </button>
 
-              {isRepMode ? (
+              {isConsoleMode ? (
                 <Link
                   href="/"
                   className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-slate-200/80 bg-white/80 px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 hover:text-slate-950 active:scale-95 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-200 dark:hover:bg-white/[0.08]"
@@ -102,6 +150,19 @@ export function AppShell({
                 </Link>
               ) : (
                 <>
+                  {multiDeptActive ? (
+                    <button
+                      type="button"
+                      onClick={() => setDeptPickerOpen(true)}
+                      className="inline-flex h-8 items-center gap-1 rounded-xl border border-amber-300/80 bg-amber-50/90 px-2.5 text-xs font-bold text-amber-950 transition hover:bg-amber-100 active:scale-95 dark:border-amber-400/30 dark:bg-amber-400/15 dark:text-amber-200 dark:hover:bg-amber-400/20"
+                      title="Switch department"
+                    >
+                      <GraduationCap className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+                      <span>{activeCohort.shortLabel}</span>
+                      <ChevronDown className="h-3 w-3 opacity-70" />
+                    </button>
+                  ) : null}
+
                   <Link
                     href="/venues"
                     className={`inline-flex h-8 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold transition active:scale-95 ${
@@ -129,7 +190,7 @@ export function AppShell({
           </div>
 
           {/* Primary 2-Mode Switcher + Desktop Sub-links */}
-          {!isRepMode ? (
+          {!isConsoleMode ? (
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-200/60 pt-2.5 dark:border-white/[0.06]">
               <div className="relative grid w-full grid-cols-2 rounded-xl bg-slate-200/65 p-1 dark:bg-white/[0.05] sm:w-[244px]">
                 <span
@@ -206,13 +267,13 @@ export function AppShell({
       <main className="mx-auto max-w-3xl px-4 py-5 sm:px-5 sm:py-6">
         <div
           key={pathname}
-          className={isOpenDeskMode || isRepMode ? "animate-mode-enter" : "animate-page-enter"}
+          className={isOpenDeskMode || isConsoleMode ? "animate-mode-enter" : "animate-page-enter"}
         >
           {children}
         </div>
       </main>
 
-      {!isRepMode ? (
+      {!isConsoleMode ? (
         <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200/80 bg-white/88 backdrop-blur-xl dark:border-white/[0.07] dark:bg-[#080C16]/90 sm:hidden">
           <div className="grid grid-cols-5 px-1 pb-[env(safe-area-inset-bottom)] pt-1.5">
             {bottomNav.map((item) => {

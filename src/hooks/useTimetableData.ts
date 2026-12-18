@@ -1,10 +1,17 @@
 "use client";
 
 import { collection, limit, onSnapshot, orderBy, query } from "firebase/firestore";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { usePlatform } from "@/components/PlatformProvider";
 import { getFirebaseClient, isFirebaseClientConfigured } from "@/lib/firebase-client";
+import {
+  doesAlertBelongToCohort,
+  doesOpenDeskBelongToCohort,
+  getCohortCourses,
+} from "@/lib/platform";
 import type {
   AlertItem,
+  Cohort,
   Course,
   CourseResource,
   CourseTask,
@@ -15,11 +22,17 @@ import type {
   Venue,
 } from "@/lib/types";
 
+export interface UseTimetableDataOptions {
+  cohortOverride?: Cohort | null;
+  includeAll?: boolean;
+}
+
 export interface TimetableDataState {
   configured: boolean;
   loading: boolean;
   isOnline: boolean;
   courses: Course[];
+  allCourses: Course[];
   venues: Venue[];
   slots: ScheduleSlot[];
   overrides: DayOverride[];
@@ -30,22 +43,29 @@ export interface TimetableDataState {
   openDeskPublic: OpenDeskPublicItem[];
 }
 
-export function useTimetableData(): TimetableDataState {
+export function useTimetableData(options?: UseTimetableDataOptions): TimetableDataState {
+  const { activeCohort } = usePlatform();
+  const targetCohort = options?.includeAll
+    ? null
+    : options?.cohortOverride !== undefined
+    ? options.cohortOverride
+    : activeCohort;
+
   const configured = isFirebaseClientConfigured();
   const [loading, setLoading] = useState(configured);
   const [isOnline, setIsOnline] = useState(
     typeof navigator !== "undefined" ? navigator.onLine : true
   );
 
-  const [courses, setCourses] = useState<Course[]>([]);
+  const [allCourses, setAllCourses] = useState<Course[]>([]);
   const [venues, setVenues] = useState<Venue[]>([]);
-  const [slots, setSlots] = useState<ScheduleSlot[]>([]);
-  const [overrides, setOverrides] = useState<DayOverride[]>([]);
-  const [impromptu, setImpromptu] = useState<ImpromptuSession[]>([]);
-  const [tasks, setTasks] = useState<CourseTask[]>([]);
-  const [resources, setResources] = useState<CourseResource[]>([]);
-  const [alerts, setAlerts] = useState<AlertItem[]>([]);
-  const [openDeskPublic, setOpenDeskPublic] = useState<OpenDeskPublicItem[]>([]);
+  const [allSlots, setAllSlots] = useState<ScheduleSlot[]>([]);
+  const [allOverrides, setAllOverrides] = useState<DayOverride[]>([]);
+  const [allImpromptu, setAllImpromptu] = useState<ImpromptuSession[]>([]);
+  const [allTasks, setAllTasks] = useState<CourseTask[]>([]);
+  const [allResources, setAllResources] = useState<CourseResource[]>([]);
+  const [allAlerts, setAllAlerts] = useState<AlertItem[]>([]);
+  const [allOpenDeskPublic, setAllOpenDeskPublic] = useState<OpenDeskPublicItem[]>([]);
 
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
@@ -79,7 +99,7 @@ export function useTimetableData(): TimetableDataState {
     const unsubCourses = onSnapshot(
       collection(db, "courses"),
       (snap) => {
-        setCourses(
+        setAllCourses(
           snap.docs
             .map((d) => ({ id: d.id, ...(d.data() as Omit<Course, "id">) }))
             .sort((a, b) => a.code.localeCompare(b.code))
@@ -105,7 +125,7 @@ export function useTimetableData(): TimetableDataState {
     const unsubSlots = onSnapshot(
       collection(db, "scheduleSlots"),
       (snap) => {
-        setSlots(
+        setAllSlots(
           snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ScheduleSlot, "id">) }))
         );
         markSettled();
@@ -116,7 +136,7 @@ export function useTimetableData(): TimetableDataState {
     const unsubOverrides = onSnapshot(
       collection(db, "dayOverrides"),
       (snap) => {
-        setOverrides(
+        setAllOverrides(
           snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<DayOverride, "id">) }))
         );
         markSettled();
@@ -127,7 +147,7 @@ export function useTimetableData(): TimetableDataState {
     const unsubImpromptu = onSnapshot(
       collection(db, "impromptuSessions"),
       (snap) => {
-        setImpromptu(
+        setAllImpromptu(
           snap.docs.map((d) => ({
             id: d.id,
             ...(d.data() as Omit<ImpromptuSession, "id">),
@@ -140,12 +160,12 @@ export function useTimetableData(): TimetableDataState {
     const tasksQuery = query(
       collection(db, "tasks"),
       orderBy("dueDate", "asc"),
-      limit(60)
+      limit(100)
     );
     const unsubTasks = onSnapshot(
       tasksQuery,
       (snap) => {
-        setTasks(
+        setAllTasks(
           snap.docs.map((d) => ({
             id: d.id,
             ...(d.data() as Omit<CourseTask, "id">),
@@ -158,12 +178,12 @@ export function useTimetableData(): TimetableDataState {
     const resourcesQuery = query(
       collection(db, "resources"),
       orderBy("createdAt", "desc"),
-      limit(150)
+      limit(200)
     );
     const unsubResources = onSnapshot(
       resourcesQuery,
       (snap) => {
-        setResources(
+        setAllResources(
           snap.docs.map((d) => ({
             id: d.id,
             ...(d.data() as Omit<CourseResource, "id">),
@@ -176,12 +196,12 @@ export function useTimetableData(): TimetableDataState {
     const alertsQuery = query(
       collection(db, "alerts"),
       orderBy("createdAt", "desc"),
-      limit(50)
+      limit(80)
     );
     const unsubAlerts = onSnapshot(
       alertsQuery,
       (snap) => {
-        setAlerts(
+        setAllAlerts(
           snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AlertItem, "id">) }))
         );
       },
@@ -191,12 +211,12 @@ export function useTimetableData(): TimetableDataState {
     const openDeskQuery = query(
       collection(db, "openDeskPublic"),
       orderBy("createdAt", "desc"),
-      limit(60)
+      limit(100)
     );
     const unsubOpenDesk = onSnapshot(
       openDeskQuery,
       (snap) => {
-        setOpenDeskPublic(
+        setAllOpenDeskPublic(
           snap.docs.map((d) => ({
             id: d.id,
             ...(d.data() as Omit<OpenDeskPublicItem, "id">),
@@ -220,11 +240,74 @@ export function useTimetableData(): TimetableDataState {
     };
   }, []);
 
+  const courses = useMemo(
+    () => (targetCohort ? getCohortCourses(allCourses, targetCohort) : allCourses),
+    [allCourses, targetCohort]
+  );
+
+  const courseIdSet = useMemo(
+    () => new Set(courses.map((c) => c.id)),
+    [courses]
+  );
+
+  const slots = useMemo(
+    () => (targetCohort ? allSlots.filter((s) => courseIdSet.has(s.courseId)) : allSlots),
+    [allSlots, targetCohort, courseIdSet]
+  );
+
+  const overrides = useMemo(
+    () =>
+      targetCohort
+        ? allOverrides.filter((o) => courseIdSet.has(o.courseId))
+        : allOverrides,
+    [allOverrides, targetCohort, courseIdSet]
+  );
+
+  const impromptu = useMemo(
+    () =>
+      targetCohort
+        ? allImpromptu.filter((i) => courseIdSet.has(i.courseId))
+        : allImpromptu,
+    [allImpromptu, targetCohort, courseIdSet]
+  );
+
+  const tasks = useMemo(
+    () => (targetCohort ? allTasks.filter((t) => courseIdSet.has(t.courseId)) : allTasks),
+    [allTasks, targetCohort, courseIdSet]
+  );
+
+  const resources = useMemo(
+    () =>
+      targetCohort
+        ? allResources.filter((r) => courseIdSet.has(r.courseId))
+        : allResources,
+    [allResources, targetCohort, courseIdSet]
+  );
+
+  const alerts = useMemo(
+    () =>
+      targetCohort
+        ? allAlerts.filter((a) => doesAlertBelongToCohort(a, targetCohort, courseIdSet))
+        : allAlerts,
+    [allAlerts, targetCohort, courseIdSet]
+  );
+
+  const openDeskPublic = useMemo(
+    () =>
+      targetCohort
+        ? allOpenDeskPublic.filter((item) =>
+            doesOpenDeskBelongToCohort(item, targetCohort.id)
+          )
+        : allOpenDeskPublic,
+    [allOpenDeskPublic, targetCohort]
+  );
+
   return {
     configured,
     loading,
     isOnline,
     courses,
+    allCourses,
     venues,
     slots,
     overrides,

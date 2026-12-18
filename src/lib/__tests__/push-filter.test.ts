@@ -36,4 +36,70 @@ describe("push subscription course filtering", () => {
     const matches = filterMatchingSubscriptions(subs, "chm-101");
     expect(matches.map((m) => m.id)).toEqual(["sub-all"]);
   });
+
+  it("targets cohort, faculty, and eligible-cohort course scopes accurately", () => {
+    const multiSubs: PushSubscriptionRecord[] = [
+      {
+        id: "csc-100-all",
+        endpoint: "https://push.example/csc100",
+        keys: { p256dh: "1", auth: "2" },
+        cohortId: "computing-csc-100",
+        facultyId: "computing",
+        courseIds: null,
+        updatedAt: "2026-12-18T00:00:00Z",
+      },
+      {
+        id: "sen-100-all",
+        endpoint: "https://push.example/sen100",
+        keys: { p256dh: "3", auth: "4" },
+        cohortId: "computing-sen-100",
+        facultyId: "computing",
+        courseIds: null,
+        updatedAt: "2026-12-18T00:00:00Z",
+      },
+      {
+        id: "sen-200-all",
+        endpoint: "https://push.example/sen200",
+        keys: { p256dh: "5", auth: "6" },
+        cohortId: "computing-sen-200",
+        facultyId: "computing",
+        courseIds: null,
+        updatedAt: "2026-12-18T00:00:00Z",
+      },
+      {
+        id: "sci-phy-100",
+        endpoint: "https://push.example/phy100",
+        keys: { p256dh: "7", auth: "8" },
+        cohortId: "science-phy-100",
+        facultyId: "science",
+        courseIds: null,
+        updatedAt: "2026-12-18T00:00:00Z",
+      },
+    ];
+
+    // Cohort-scoped notice hits ONLY SEN 100L
+    expect(
+      filterMatchingSubscriptions(multiSubs, {
+        scope: "cohort",
+        cohortId: "computing-sen-100",
+      }).map((s) => s.id)
+    ).toEqual(["sen-100-all"]);
+
+    // Faculty-scoped notice hits ALL computing cohorts, not Science
+    expect(
+      filterMatchingSubscriptions(multiSubs, {
+        scope: "faculty",
+        facultyId: "computing",
+      }).map((s) => s.id)
+    ).toEqual(["csc-100-all", "sen-100-all", "sen-200-all"]);
+
+    // Shared 100L course hits CSC 100L + SEN 100L, NOT SEN 200L or Science
+    expect(
+      filterMatchingSubscriptions(multiSubs, {
+        scope: "course",
+        courseId: "mth-101",
+        eligibleCohortIds: ["computing-csc-100", "computing-sen-100"],
+      }).map((s) => s.id)
+    ).toEqual(["csc-100-all", "sen-100-all"]);
+  });
 });

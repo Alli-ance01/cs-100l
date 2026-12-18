@@ -19,6 +19,7 @@ export interface WhatsAppAlertInput {
   reason?: string;
   impromptuTitle?: string;
   repName: string;
+  repCohortLabel?: string;
   appUrl?: string;
 }
 
@@ -77,7 +78,7 @@ export function formatWhatsAppAlert(input: WhatsAppAlertInput): string {
     lines.push(`Note: ${input.reason}`);
   }
 
-  lines.push(`Updated by: ${input.repName} (CS 100L Rep)`);
+  lines.push(`Updated by: ${input.repName} (${input.repCohortLabel || "CS 100L"} Rep)`);
 
   if (input.appUrl) {
     lines.push(`Live tracker: ${input.appUrl}`);

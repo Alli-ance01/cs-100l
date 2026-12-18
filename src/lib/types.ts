@@ -1,3 +1,45 @@
+export interface PlatformConfig {
+  multiDepartmentEnabled: boolean;
+  brandName: string;
+  brandTagline: string;
+  defaultCohortId: string;
+  allowSharedSetupEdits: boolean;
+  updatedAt?: string;
+}
+
+export interface Faculty {
+  id: string;
+  name: string;
+  shortName: string;
+  enabled: boolean;
+  order: number;
+  createdAt?: string;
+}
+
+export interface Department {
+  id: string;
+  facultyId: string;
+  name: string;
+  code: string;
+  enabled: boolean;
+  order: number;
+  createdAt?: string;
+}
+
+export interface Cohort {
+  id: string;
+  facultyId: string;
+  departmentId: string;
+  level: number;
+  label: string;
+  shortLabel: string;
+  curriculumPoolId?: string | null;
+  enabled: boolean;
+  createdAt?: string;
+}
+
+export type AlertScope = "course" | "cohort" | "faculty";
+
 export type RepRole = "lead_rep" | "assistant_rep";
 
 export interface RepPermissions {
@@ -15,6 +57,11 @@ export interface RepProfile {
   title?: string;
   phone?: string;
   bio?: string;
+  cohortId?: string;
+  facultyId?: string;
+  departmentCode?: string;
+  cohortLabel?: string;
+  isSuperAdmin?: boolean;
   permissions?: Partial<RepPermissions>;
   active: boolean;
   createdAt: string;
@@ -28,6 +75,8 @@ export interface Course {
   units: number;
   isElective: boolean;
   lecturer: string;
+  curriculumPoolId?: string | null;
+  cohortIds?: string[];
   active: boolean;
 }
 
@@ -92,6 +141,7 @@ export interface DayOverride {
   updatedByUid: string;
   updatedByName: string;
   updatedByRole: RepRole;
+  updatedByCohortLabel?: string;
   updatedAt: string; // ISO string
 }
 
@@ -115,6 +165,7 @@ export interface ImpromptuSession {
   updatedByUid: string;
   updatedByName: string;
   updatedByRole: RepRole;
+  updatedByCohortLabel?: string;
   updatedAt: string;
 }
 
@@ -134,6 +185,9 @@ export type AlertType =
 export interface AlertItem {
   id: string;
   date: string;
+  scope?: AlertScope;
+  cohortId?: string;
+  facultyId?: string;
   courseId?: string;
   courseCode?: string;
   type: AlertType;
@@ -149,6 +203,7 @@ export interface AlertItem {
   createdByUid: string;
   createdByName: string;
   createdByRole: RepRole;
+  createdByCohortLabel?: string;
   createdAt: string;
   pushSentCount: number;
 }
@@ -169,6 +224,7 @@ export interface CourseTask {
   pinned?: boolean;
   createdByUid: string;
   createdByName: string;
+  createdByCohortLabel?: string;
   createdAt: string;
 }
 
@@ -192,6 +248,7 @@ export interface CourseResource {
   pinned?: boolean;
   uploadedByUid: string;
   uploadedByName: string;
+  uploadedByCohortLabel?: string;
   createdAt: string;
 }
 
@@ -206,6 +263,7 @@ export type OpenDeskStatus = "new" | "in_review" | "replied" | "resolved";
 
 export interface OpenDeskSubmission {
   id: string;
+  cohortId?: string;
   trackingCode: string; // e.g. OD-4829
   category: OpenDeskCategory;
   subject: string;
@@ -224,6 +282,7 @@ export interface OpenDeskSubmission {
 
 export interface OpenDeskPublicItem {
   id: string;
+  cohortId?: string;
   submissionId: string;
   category: OpenDeskCategory;
   subject: string;
@@ -266,6 +325,7 @@ export interface MergedClassSession {
   impromptuTitle?: string;
   updatedByName?: string;
   updatedByRole?: RepRole;
+  updatedByCohortLabel?: string;
   updatedAt?: string;
 }
 
@@ -276,6 +336,8 @@ export interface PushSubscriptionRecord {
     p256dh: string;
     auth: string;
   };
+  cohortId?: string;
+  facultyId?: string;
   courseIds: string[] | null;
   updatedAt: string;
 }

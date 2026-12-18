@@ -111,6 +111,7 @@ export function ClassCard({
             reason: session.reason,
             impromptuTitle: session.impromptuTitle,
             repName: session.updatedByName || "Course Rep",
+            repCohortLabel: session.updatedByCohortLabel,
             appUrl:
               typeof window !== "undefined" ? window.location.origin : undefined,
           })
@@ -284,6 +285,11 @@ export function ClassCard({
                   <strong className="font-semibold text-slate-700 dark:text-slate-200">
                     {session.updatedByName}
                   </strong>
+                  {session.updatedByCohortLabel ? (
+                    <span className="ml-1 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600 dark:bg-white/10 dark:text-slate-300">
+                      {session.updatedByCohortLabel}
+                    </span>
+                  ) : null}
                   {session.updatedAt ? ` · ${formatRelativeTime(session.updatedAt)}` : ""}
                 </>
               ) : (

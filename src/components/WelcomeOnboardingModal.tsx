@@ -19,6 +19,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { BrandLogo } from "@/components/BrandLogo";
 import type { InstallPlatform } from "@/components/InstallAppModal";
+import { usePlatform } from "@/components/PlatformProvider";
 import { useToast } from "@/components/ToastProvider";
 import { getFriendlyErrorMessage } from "@/lib/errors";
 import {
@@ -81,6 +82,15 @@ export function WelcomeOnboardingModal({
   onChangeCourses,
 }: WelcomeOnboardingModalProps) {
   const toast = useToast();
+  const {
+    config,
+    departments,
+    publicCohorts,
+    multiDeptActive,
+    activeCohort,
+    activeDepartment,
+    setSelectedCohortId,
+  } = usePlatform();
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [platform, setPlatform] = useState<InstallPlatform>("desktop");
@@ -224,7 +234,7 @@ export function WelcomeOnboardingModal({
         if (outcome === "accepted") {
           setStandalone(true);
           setInstallPrompt(null);
-          toast.success("CSDesk installed to your Home Screen!");
+          toast.success(`${config.brandName || "CSDesk"} installed to your Home Screen!`);
           setStep(3);
         }
       } finally {
@@ -240,7 +250,10 @@ export function WelcomeOnboardingModal({
   const handleEnableAlerts = async () => {
     setEnablingPush(true);
     try {
-      const res = await subscribeDeviceToPush(selectedCourseIds);
+      const res = await subscribeDeviceToPush(selectedCourseIds, {
+        cohortId: activeCohort.id,
+        facultyId: activeCohort.facultyId,
+      });
       setPushStatus(res.status);
       if (res.status === "enabled") {
         toast.success("You're all set! Instant class alerts are live.");
@@ -305,13 +318,48 @@ export function WelcomeOnboardingModal({
               <div className="flex flex-col items-center text-center">
                 <BrandLogo size="md" showSubtitle={false} />
                 <h2 className="mt-4 text-xl font-bold tracking-[-0.025em] text-slate-900 dark:text-white">
-                  Welcome to CSDesk 2K31
+                  Welcome to {config.brandName || "CSDesk"}
                 </h2>
                 <p className="mt-1.5 max-w-[320px] text-[13px] leading-relaxed text-slate-500 dark:text-slate-400">
-                  Your live hub for UI Computer Science 100L — virtual class links, PDFs,
-                  deadlines, and OpenDesk.
+                  {multiDeptActive
+                    ? `Your live hub for UI ${activeDepartment.name} ${activeCohort.level}L — class links, PDFs, deadlines, and OpenDesk.`
+                    : "Your live hub for UI Computer Science 100L — virtual class links, PDFs, deadlines, and OpenDesk."}
                 </p>
               </div>
+
+              {multiDeptActive ? (
+                <div className="space-y-2 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3.5 dark:border-white/[0.07] dark:bg-white/[0.02]">
+                  <div className="text-center text-xs font-semibold text-slate-700 dark:text-slate-200">
+                    Choose Your Department
+                  </div>
+                  <div className="flex flex-wrap justify-center gap-1.5">
+                    {publicCohorts.map((coh) => {
+                      const dept = departments.find((d) => d.id === coh.departmentId);
+                      const active = activeCohort.id === coh.id;
+                      return (
+                        <button
+                          key={coh.id}
+                          type="button"
+                          onClick={() => setSelectedCohortId(coh.id)}
+                          className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-[11.5px] font-semibold transition active:scale-95 ${
+                            active
+                              ? "bg-slate-900 text-amber-400 dark:bg-amber-400 dark:text-slate-950"
+                              : "border border-slate-200 bg-white text-slate-600 hover:text-slate-900 dark:border-white/10 dark:bg-slate-900 dark:text-slate-300"
+                          }`}
+                        >
+                          {active ? <Check className="h-3 w-3" /> : null}
+                          <span>{dept?.name || coh.shortLabel}</span>
+                          {coh.level !== 100 ? (
+                            <span className="font-mono text-[10px] opacity-80">
+                              {coh.level}L
+                            </span>
+                          ) : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
 
               {inAppBrowser ? (
                 <div className="rounded-2xl border border-amber-300/70 bg-amber-50/90 p-3.5 text-center dark:border-amber-500/30 dark:bg-amber-500/10">
@@ -406,7 +454,7 @@ export function WelcomeOnboardingModal({
                   )}
                 </div>
                 <h2 className="mt-3.5 text-xl font-bold tracking-[-0.025em] text-slate-900 dark:text-white">
-                  Install CSDesk App
+                  Install {config.brandName || "CSDesk"} App
                 </h2>
                 <p className="mt-1.5 max-w-[320px] text-[13px] leading-relaxed text-slate-500 dark:text-slate-400">
                   {platform === "ios"

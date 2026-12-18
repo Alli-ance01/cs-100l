@@ -252,6 +252,7 @@ export function resolveMergedDaySchedule(params: {
         reason: override?.reason,
         updatedByName: override?.updatedByName,
         updatedByRole: override?.updatedByRole,
+        updatedByCohortLabel: override?.updatedByCohortLabel,
         updatedAt: override?.updatedAt,
       };
     });
@@ -291,6 +292,7 @@ export function resolveMergedDaySchedule(params: {
         impromptuTitle: item.title,
         updatedByName: item.updatedByName,
         updatedByRole: item.updatedByRole,
+        updatedByCohortLabel: item.updatedByCohortLabel,
         updatedAt: item.updatedAt,
       };
     });

@@ -1,7 +1,17 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { RepAuthError, verifyRepFromRequest } from "@/lib/firebase-admin";
+import {
+  loadPlatformRegistry,
+  RepAuthError,
+  verifyRepFromRequest,
+} from "@/lib/firebase-admin";
+import {
+  canRepCollaborateOnCourse,
+  getEffectiveRepCohortId,
+  getEligibleCohortIdsForCourse,
+  getRepCohortBadge,
+} from "@/lib/platform";
 import { filterMatchingSubscriptions } from "@/lib/push-filter";
 import { resolveRepPermissions } from "@/lib/rep-permissions";
 import { formatHumanDate, formatTime12h, getLagosTodayISO } from "@/lib/time";
@@ -66,8 +76,21 @@ export async function POST(req: Request) {
     }
 
     const d = parsed.data;
-    const courseSnap = await db.collection("courses").doc(d.courseId).get();
+    const [{ cohorts }, courseSnap] = await Promise.all([
+      loadPlatformRegistry(db),
+      db.collection("courses").doc(d.courseId).get(),
+    ]);
     const course = courseSnap.exists ? (courseSnap.data() as Course) : null;
+    if (course && !canRepCollaborateOnCourse(rep, course, cohorts)) {
+      return NextResponse.json(
+        { error: "This course does not belong to your department curriculum." },
+        { status: 403 }
+      );
+    }
+    const repCohortBadge = getRepCohortBadge(rep, cohorts);
+    const eligibleCohortIds = course
+      ? getEligibleCohortIdsForCourse(course, cohorts)
+      : [getEffectiveRepCohortId(rep)];
     const courseCode = course?.code || d.courseId.toUpperCase();
     const nowISO = new Date().toISOString();
     const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "").trim();
@@ -85,6 +108,7 @@ export async function POST(req: Request) {
       ...(d.pinned ? { pinned: true } : {}),
       createdByUid: rep.uid,
       createdByName: rep.name,
+      createdByCohortLabel: repCohortBadge,
       createdAt: nowISO,
     };
 
@@ -101,7 +125,7 @@ export async function POST(req: Request) {
       `Deadline: ${duePretty}`,
       taskData.instructions,
       ...(taskData.linkUrl ? [`Portal / Link: ${taskData.linkUrl}`] : []),
-      `Posted by: ${rep.name} (CS 100L Rep)`,
+      `Posted by: ${rep.name} (${repCohortBadge} Rep)`,
       ...(appUrl ? [`View Tasks: ${appUrl}/tasks`] : []),
     ].join("\n");
 
@@ -116,7 +140,11 @@ export async function POST(req: Request) {
       } else {
         const subsSnap = await db.collection("pushSubscriptions").get();
         const allSubs = subsSnap.docs.map((docSnap) => docSnap.data() as PushSubscriptionRecord);
-        const targets = filterMatchingSubscriptions(allSubs, d.courseId);
+        const targets = filterMatchingSubscriptions(allSubs, {
+          scope: "course",
+          courseId: d.courseId,
+          eligibleCohortIds,
+        });
 
         if (targets.length === 0) {
           pushWarning = "No subscribed phones matched this course yet.";
@@ -153,6 +181,7 @@ export async function POST(req: Request) {
 
     const alertData: Omit<AlertItem, "id"> = {
       date: getLagosTodayISO(),
+      scope: "course",
       courseId: d.courseId,
       courseCode,
       type: "task",
@@ -168,6 +197,7 @@ export async function POST(req: Request) {
       createdByUid: rep.uid,
       createdByName: rep.name,
       createdByRole: rep.role,
+      createdByCohortLabel: repCohortBadge,
       createdAt: nowISO,
       pushSentCount,
     };

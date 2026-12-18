@@ -7,9 +7,15 @@ service cloud.firestore {
         get(/databases/$(database)/documents/reps/$(request.auth.uid)).data.active == true;
     }
 
+    function isSuperAdmin() {
+      return isActiveRep() &&
+        get(/databases/$(database)/documents/reps/$(request.auth.uid)).data.isSuperAdmin == true;
+    }
+
     function canManageSetup() {
       let rep = get(/databases/$(database)/documents/reps/$(request.auth.uid)).data;
       return isActiveRep() && (
+        rep.isSuperAdmin == true ||
         rep.role == 'lead_rep' ||
         !('permissions' in rep) ||
         !('canManageSetup' in rep.permissions) ||
@@ -17,10 +23,53 @@ service cloud.firestore {
       );
     }
 
+    function sharedSetupUnlocked() {
+      return exists(/databases/$(database)/documents/platformConfig/main) &&
+        get(/databases/$(database)/documents/platformConfig/main).data.allowSharedSetupEdits == true;
+    }
+
+    function isSharedCourseData(data) {
+      return ('curriculumPoolId' in data && data.curriculumPoolId != null && data.curriculumPoolId != '') ||
+        (!('curriculumPoolId' in data) && (!('cohortIds' in data) || data.cohortIds.size() == 0));
+    }
+
+    function canWriteCourse() {
+      return isSuperAdmin() || (
+        canManageSetup() && (
+          sharedSetupUnlocked() ||
+          (
+            (resource == null || !isSharedCourseData(resource.data)) &&
+            (request.resource == null || !isSharedCourseData(request.resource.data))
+          )
+        )
+      );
+    }
+
+    // Platform registry & configuration (public read; written exclusively via Server Admin SDK /api/hq)
+    match /platformConfig/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /faculties/{facultyId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /departments/{deptId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /cohorts/{cohortId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
     // Public read for timetable, venues, tasks, overrides, impromptu sessions, announcements, and published OpenDesk board
     match /courses/{courseId} {
       allow read: if true;
-      allow write: if canManageSetup();
+      allow write: if canWriteCourse();
     }
 
     match /venues/{venueId} {
@@ -30,7 +79,20 @@ service cloud.firestore {
 
     match /scheduleSlots/{slotId} {
       allow read: if true;
-      allow write: if canManageSetup();
+      allow write: if isSuperAdmin() || (canManageSetup() && (
+        sharedSetupUnlocked() ||
+        (
+          request.resource != null &&
+          exists(/databases/$(database)/documents/courses/$(request.resource.data.courseId)) &&
+          !isSharedCourseData(get(/databases/$(database)/documents/courses/$(request.resource.data.courseId)).data)
+        ) ||
+        (
+          request.resource == null &&
+          resource != null &&
+          exists(/databases/$(database)/documents/courses/$(resource.data.courseId)) &&
+          !isSharedCourseData(get(/databases/$(database)/documents/courses/$(resource.data.courseId)).data)
+        )
+      ));
     }
 
     match /dayOverrides/{overrideId} {
@@ -42,7 +104,7 @@ service cloud.firestore {
       allow read: if true;
       allow write: if isActiveRep();
     }
-  
+
     match /tasks/{taskId} {
       allow read: if true;
       allow write: if isActiveRep();

@@ -23,9 +23,10 @@ import {
   UserCog,
 } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { FirebaseSetupBanner } from "@/components/FirebaseSetupBanner";
+import { usePlatform } from "@/components/PlatformProvider";
 import { AnnouncementManager } from "@/components/rep/AnnouncementManager";
 import { OpenDeskInbox } from "@/components/rep/OpenDeskInbox";
 import { QuickUpdatePanel } from "@/components/rep/QuickUpdatePanel";
@@ -40,12 +41,14 @@ import { TimetableManager } from "@/components/rep/TimetableManager";
 import { VenueManager } from "@/components/rep/VenueManager";
 import { WhatsAppShareModal } from "@/components/rep/WhatsAppShareModal";
 import { useToast } from "@/components/ToastProvider";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { SkeletonList } from "@/components/ui/SkeletonList";
 import { useTimetableData } from "@/hooks/useTimetableData";
 import { useUnreadAlerts } from "@/hooks/useUnreadAlerts";
 import { getFriendlyErrorMessage } from "@/lib/errors";
 import { getFirebaseClient } from "@/lib/firebase-client";
+import { getEffectiveRepCohortId, getRepCohortBadge } from "@/lib/platform";
 import { resolveRepPermissions } from "@/lib/rep-permissions";
 import type { RepProfile } from "@/lib/types";
 
@@ -53,13 +56,34 @@ type RepTab = "live" | "tasks" | "library" | "notices" | "opendesk" | "setup";
 type SetupSubTab = "timetable" | "venues" | "team";
 
 export default function RepConsolePage() {
-  const data = useTimetableData();
+  const platform = usePlatform();
   const toast = useToast();
-  const { unreadCount } = useUnreadAlerts(data.alerts);
 
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(() => Boolean(getFirebaseClient()));
   const [currentRep, setCurrentRep] = useState<RepProfile | null>(null);
+  const [superAdminCohortId, setSuperAdminCohortId] = useState<string>("");
+
+  const effectiveCohort = useMemo(() => {
+    if (!currentRep) return platform.activeCohort;
+    const targetId =
+      currentRep.isSuperAdmin && superAdminCohortId
+        ? superAdminCohortId
+        : getEffectiveRepCohortId(currentRep);
+    return (
+      platform.cohorts.find((c) => c.id === targetId) || platform.activeCohort
+    );
+  }, [currentRep, superAdminCohortId, platform.cohorts, platform.activeCohort]);
+
+  const effectiveFaculty = useMemo(
+    () =>
+      platform.faculties.find((f) => f.id === effectiveCohort.facultyId) ||
+      platform.activeFaculty,
+    [platform.faculties, effectiveCohort.facultyId, platform.activeFaculty]
+  );
+
+  const data = useTimetableData({ cohortOverride: effectiveCohort });
+  const { unreadCount } = useUnreadAlerts(data.alerts);
   const [reps, setReps] = useState<RepProfile[]>([]);
   const [subscriberCount, setSubscriberCount] = useState<number | null>(null);
   const [pendingDeskCount, setPendingDeskCount] = useState<number>(0);
@@ -80,11 +104,14 @@ export default function RepConsolePage() {
     whatsappText: string;
   }>({ open: false, pushSentCount: 0, whatsappText: "" });
 
-  const loadRepProfile = useCallback(async (user: User) => {
+  const loadRepProfile = useCallback(async (user: User, overrideCohortId?: string) => {
     setAuthError("");
     try {
       const token = await user.getIdToken();
-      const res = await fetch("/api/reps", {
+      const queryUrl = overrideCohortId
+        ? `/api/reps?cohortId=${encodeURIComponent(overrideCohortId)}`
+        : "/api/reps";
+      const res = await fetch(queryUrl, {
         headers: { Authorization: `Bearer ${token}` },
       });
       const rawText = await res.text();
@@ -172,8 +199,25 @@ export default function RepConsolePage() {
       pushWarning: res.pushWarning,
       whatsappText: res.whatsappText,
     });
-    if (authUser) void loadRepProfile(authUser);
+    if (authUser) void loadRepProfile(authUser, currentRep?.isSuperAdmin ? superAdminCohortId : undefined);
   };
+
+  const handleSuperAdminSwitchCohort = (nextCohortId: string) => {
+    setSuperAdminCohortId(nextCohortId);
+    if (authUser) {
+      void loadRepProfile(authUser, nextCohortId);
+    }
+  };
+
+  const cohortSelectOptions = useMemo(
+    () =>
+      platform.cohorts.map((c) => ({
+        value: c.id,
+        label: c.shortLabel,
+        sublabel: `${c.label}${c.enabled ? "" : " (Hidden)"}`,
+      })),
+    [platform.cohorts]
+  );
 
   const perms = resolveRepPermissions(currentRep);
   const activeTab: RepTab =
@@ -327,8 +371,11 @@ export default function RepConsolePage() {
                 <ShieldCheck className="h-5 w-5" />
               </div>
               <div>
-                <div className="flex items-center gap-1.5 text-[15px] font-bold tracking-[-0.015em] text-slate-900 group-hover:text-amber-600 dark:text-white dark:group-hover:text-amber-400">
+                <div className="flex flex-wrap items-center gap-1.5 text-[15px] font-bold tracking-[-0.015em] text-slate-900 group-hover:text-amber-600 dark:text-white dark:group-hover:text-amber-400">
                   <span>{currentRep.name}</span>
+                  <span className="rounded-md bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-400 dark:bg-amber-400/15 dark:text-amber-300">
+                    {getRepCohortBadge(currentRep, platform.cohorts)}
+                  </span>
                   <UserCog className="h-3.5 w-3.5 text-slate-400 transition group-hover:text-amber-500" />
                 </div>
                 <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
@@ -377,6 +424,25 @@ export default function RepConsolePage() {
               </button>
             </div>
           </div>
+
+          {currentRep.isSuperAdmin && platform.cohorts.length > 1 ? (
+            <div className="cs-surface flex flex-wrap items-center justify-between gap-2.5 rounded-2xl px-4 py-2.5">
+              <div className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                Managing Department View:{" "}
+                <strong className="text-slate-950 dark:text-white">
+                  {effectiveCohort.label}
+                </strong>
+              </div>
+              <div className="w-full sm:w-56">
+                <CustomSelect
+                  value={effectiveCohort.id}
+                  onChange={handleSuperAdminSwitchCohort}
+                  options={cohortSelectOptions}
+                  placeholder="Switch department cohort"
+                />
+              </div>
+            </div>
+          ) : null}
 
           {insightsOpen && analytics ? (
             <RepInsightsStrip
@@ -454,13 +520,20 @@ export default function RepConsolePage() {
                 getIdToken={getIdToken}
                 courses={data.courses}
                 alerts={data.alerts}
+                cohortId={effectiveCohort.id}
+                cohortLabel={effectiveCohort.shortLabel}
+                facultyId={effectiveFaculty.id}
+                facultyName={effectiveFaculty.name}
+                isSuperAdmin={Boolean(currentRep.isSuperAdmin)}
                 onPublished={handlePublished}
               />
             ) : null}
 
             {activeTab === "opendesk" && perms.canManageOpenDesk ? (
               <OpenDeskInbox
+                key={effectiveCohort.id}
                 getIdToken={getIdToken}
+                cohortId={currentRep.isSuperAdmin ? effectiveCohort.id : undefined}
                 onPublished={handlePublished}
                 onCountChange={setPendingDeskCount}
               />
@@ -499,6 +572,9 @@ export default function RepConsolePage() {
                       courses={data.courses}
                       venues={data.venues}
                       slots={data.slots}
+                      activeCohort={effectiveCohort}
+                      isSuperAdmin={Boolean(currentRep.isSuperAdmin)}
+                      allowSharedSetupEdits={platform.config.allowSharedSetupEdits}
                     />
                   ) : null}
                   {activeSetupSubTab === "venues" && perms.canManageSetup ? (
@@ -506,11 +582,16 @@ export default function RepConsolePage() {
                   ) : null}
                   {activeSetupSubTab === "team" ? (
                     <TeamManager
-                      key={`${currentRep.uid}-${currentRep.updatedAt || ""}`}
+                      key={`${currentRep.uid}-${effectiveCohort.id}-${currentRep.updatedAt || ""}`}
                       currentRep={currentRep}
                       reps={reps}
                       getIdToken={getIdToken}
-                      onRefresh={() => loadRepProfile(authUser)}
+                      onRefresh={() =>
+                        loadRepProfile(
+                          authUser,
+                          currentRep.isSuperAdmin ? effectiveCohort.id : undefined
+                        )
+                      }
                     />
                   ) : null}
                 </div>

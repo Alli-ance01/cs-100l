@@ -22,6 +22,7 @@ import type { OpenDeskStatus, OpenDeskSubmission } from "@/lib/types";
 
 interface OpenDeskInboxProps {
   getIdToken: () => Promise<string>;
+  cohortId?: string;
   onPublished?: (res: {
     pushSentCount: number;
     pushWarning?: string;
@@ -32,6 +33,7 @@ interface OpenDeskInboxProps {
 
 export function OpenDeskInbox({
   getIdToken,
+  cohortId,
   onPublished,
   onCountChange,
 }: OpenDeskInboxProps) {
@@ -48,12 +50,16 @@ export function OpenDeskInbox({
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
+  const inboxUrl = cohortId
+    ? `/api/opendesk?cohortId=${encodeURIComponent(cohortId)}`
+    : "/api/opendesk";
+
   const loadInbox = useCallback(async () => {
     setErrorMsg("");
     setLoading(true);
     try {
       const token = await getIdToken();
-      const res = await fetch("/api/opendesk", {
+      const res = await fetch(inboxUrl, {
         headers: { Authorization: `Bearer ${token}` },
       });
       const raw = await res.text();
@@ -67,13 +73,13 @@ export function OpenDeskInbox({
     } finally {
       setLoading(false);
     }
-  }, [getIdToken, onCountChange]);
+  }, [getIdToken, inboxUrl, onCountChange]);
 
   useEffect(() => {
     let cancelled = false;
     getIdToken()
       .then((token) =>
-        fetch("/api/opendesk", {
+        fetch(inboxUrl, {
           headers: { Authorization: `Bearer ${token}` },
         })
       )
@@ -101,7 +107,7 @@ export function OpenDeskInbox({
     return () => {
       cancelled = true;
     };
-  }, [getIdToken, onCountChange]);
+  }, [getIdToken, inboxUrl, onCountChange]);
 
   const openReplyBox = (sub: OpenDeskSubmission) => {
     setActiveId(sub.id);

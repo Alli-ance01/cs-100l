@@ -16,6 +16,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { FirebaseSetupBanner } from "@/components/FirebaseSetupBanner";
+import { usePlatform } from "@/components/PlatformProvider";
 import { useToast } from "@/components/ToastProvider";
 import { SkeletonList } from "@/components/ui/SkeletonList";
 import { Toggle } from "@/components/ui/Toggle";
@@ -83,6 +84,7 @@ interface PrivateSubmissionView {
 
 export default function OpenDeskPage() {
   const data = useTimetableData();
+  const { activeCohort } = usePlatform();
   const toast = useToast();
   const { unreadCount } = useUnreadAlerts(data.alerts);
 
@@ -196,6 +198,7 @@ export default function OpenDeskPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          cohortId: activeCohort.id,
           category,
           subject: subject.trim(),
           message: message.trim(),

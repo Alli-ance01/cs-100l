@@ -1,7 +1,17 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { RepAuthError, verifyRepFromRequest } from "@/lib/firebase-admin";
+import {
+  loadPlatformRegistry,
+  RepAuthError,
+  verifyRepFromRequest,
+} from "@/lib/firebase-admin";
+import {
+  DEFAULT_COHORT_ID,
+  doesOpenDeskBelongToCohort,
+  getEffectiveRepCohortId,
+  getRepCohortBadge,
+} from "@/lib/platform";
 import {
   DEFAULT_ASSISTANT_PERMISSIONS,
   resolveRepPermissions,
@@ -50,8 +60,15 @@ const DeleteRepSchema = z.object({
 export async function GET(req: Request) {
   try {
     const { rep, db } = await verifyRepFromRequest(req);
-    const isLead = rep.role === "lead_rep";
+    const isLead = rep.role === "lead_rep" || Boolean(rep.isSuperAdmin);
     const perms = resolveRepPermissions(rep);
+
+    const reqUrl = new URL(req.url);
+    const requestedCohortId = reqUrl.searchParams.get("cohortId")?.trim();
+    const activeCohortId =
+      rep.isSuperAdmin && requestedCohortId
+        ? requestedCohortId
+        : getEffectiveRepCohortId(rep);
 
     const [snap, subsSnap, deskSnap, recentAlertsSnap] = await Promise.all([
       db.collection("reps").orderBy("createdAt", "asc").get(),
@@ -60,10 +77,12 @@ export async function GET(req: Request) {
       db.collection("alerts").orderBy("createdAt", "desc").limit(100).get(),
     ]);
 
-    const allReps: RepProfile[] = snap.docs.map((d) => ({
-      uid: d.id,
-      ...(d.data() as Omit<RepProfile, "uid">),
-    }));
+    const allReps: RepProfile[] = snap.docs
+      .map((d) => ({
+        uid: d.id,
+        ...(d.data() as Omit<RepProfile, "uid">),
+      }))
+      .filter((r) => getEffectiveRepCohortId(r) === activeCohortId);
 
     // Assistant Reps only receive active teammates without exposing permission metadata
     const visibleReps: RepProfile[] = isLead
@@ -75,6 +94,8 @@ export async function GET(req: Request) {
             name: r.name,
             email: r.email,
             role: r.role,
+            cohortId: getEffectiveRepCohortId(r),
+            ...(r.cohortLabel ? { cohortLabel: r.cohortLabel } : {}),
             ...(r.title ? { title: r.title } : {}),
             ...(r.phone ? { phone: r.phone } : {}),
             ...(r.bio ? { bio: r.bio } : {}),
@@ -82,7 +103,9 @@ export async function GET(req: Request) {
             createdAt: r.createdAt,
           }));
 
-    const subs = subsSnap.docs.map((d) => d.data() as PushSubscriptionRecord);
+    const subs = subsSnap.docs
+      .map((d) => d.data() as PushSubscriptionRecord)
+      .filter((sub) => (sub.cohortId || DEFAULT_COHORT_ID) === activeCohortId);
     let allCoursesSubscribers = 0;
     const customCourseSubscribers: Record<string, number> = {};
 
@@ -96,7 +119,9 @@ export async function GET(req: Request) {
       }
     });
 
-    const deskItems = deskSnap.docs.map((d) => d.data() as OpenDeskSubmission);
+    const deskItems = deskSnap.docs
+      .map((d) => d.data() as OpenDeskSubmission)
+      .filter((item) => doesOpenDeskBelongToCohort(item, activeCohortId));
     let deskPending = 0;
     let deskReplied = 0;
     let deskPublished = 0;
@@ -108,6 +133,9 @@ export async function GET(req: Request) {
 
     const totalPushesDelivered = recentAlertsSnap.docs.reduce((sum, docSnap) => {
       const alert = docSnap.data() as AlertItem;
+      if (alert.scope === "cohort" && (alert.cohortId || DEFAULT_COHORT_ID) !== activeCohortId) {
+        return sum;
+      }
       return sum + (typeof alert.pushSentCount === "number" ? alert.pushSentCount : 0);
     }, 0);
 
@@ -116,6 +144,7 @@ export async function GET(req: Request) {
         ...rep,
         permissions: perms,
       },
+      activeCohortId,
       reps: visibleReps,
       subscriberCount: subs.length,
       pendingOpenDeskCount: perms.canManageOpenDesk ? deskPending : 0,
@@ -195,6 +224,11 @@ export async function POST(req: Request) {
       });
     }
 
+    const { cohorts, departments } = await loadPlatformRegistry(db);
+    const repCohortId = getEffectiveRepCohortId(rep);
+    const repCohort = cohorts.find((c) => c.id === repCohortId);
+    const repDept = departments.find((item) => item.id === repCohort?.departmentId);
+
     const mergedPermissions = {
       ...DEFAULT_ASSISTANT_PERMISSIONS,
       ...(parsed.data.permissions || {}),
@@ -204,6 +238,10 @@ export async function POST(req: Request) {
       name,
       email,
       role: "assistant_rep",
+      cohortId: repCohortId,
+      facultyId: repCohort?.facultyId || rep.facultyId || "computing",
+      departmentCode: repDept?.code || rep.departmentCode || "CSC",
+      cohortLabel: getRepCohortBadge(rep, cohorts),
       ...(title ? { title } : { title: "Assistant Course Rep" }),
       ...(phone ? { phone } : {}),
       ...(bio ? { bio } : {}),
@@ -285,6 +323,18 @@ export async function PATCH(req: Request) {
         return NextResponse.json({ error: "Rep account not found." }, { status: 404 });
       }
       const targetData = targetSnap.data() as Omit<RepProfile, "uid">;
+      if (
+        !rep.isSuperAdmin &&
+        getEffectiveRepCohortId(targetData) !== getEffectiveRepCohortId(rep)
+      ) {
+        return NextResponse.json(
+          { error: "You can only manage reps in your own department." },
+          { status: 403 }
+        );
+      }
+      if (targetData.isSuperAdmin && !rep.isSuperAdmin) {
+        return NextResponse.json({ error: "Unable to modify this account." }, { status: 403 });
+      }
       if (targetData.role === "lead_rep" && d.active === false) {
         return NextResponse.json(
           { error: "Cannot deactivate a Lead Rep account." },
@@ -354,7 +404,16 @@ export async function DELETE(req: Request) {
     }
 
     const targetData = snap.data() as Omit<RepProfile, "uid">;
-    if (targetData.role === "lead_rep") {
+    if (
+      !rep.isSuperAdmin &&
+      getEffectiveRepCohortId(targetData) !== getEffectiveRepCohortId(rep)
+    ) {
+      return NextResponse.json(
+        { error: "You can only remove reps in your own department." },
+        { status: 403 }
+      );
+    }
+    if (targetData.role === "lead_rep" || targetData.isSuperAdmin) {
       return NextResponse.json(
         { error: "Cannot remove a Lead Rep account." },
         { status: 400 }

@@ -101,6 +101,11 @@ export default function UpdatesPage() {
                 <Pin className="h-3 w-3" /> Pinned
               </span>
             ) : null}
+            {alert.scope === "faculty" ? (
+              <span className="rounded-md bg-indigo-600 px-2 py-0.5 text-[10px] font-extrabold uppercase text-white">
+                Faculty Notice
+              </span>
+            ) : null}
             <span
               className={`rounded-md px-2 py-0.5 text-[11px] font-extrabold uppercase ${badgeColor}`}
             >
@@ -130,11 +135,18 @@ export default function UpdatesPage() {
         ) : null}
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-xs dark:border-slate-800">
-          <span className="text-slate-500 dark:text-slate-400">
-            Posted by{" "}
-            <strong className="text-slate-800 dark:text-slate-200">
-              {alert.createdByName}
-            </strong>
+          <span className="inline-flex flex-wrap items-center gap-1.5 text-slate-500 dark:text-slate-400">
+            <span>
+              Posted by{" "}
+              <strong className="text-slate-800 dark:text-slate-200">
+                {alert.createdByName}
+              </strong>
+            </span>
+            {alert.createdByCohortLabel ? (
+              <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600 dark:bg-white/10 dark:text-slate-300">
+                {alert.createdByCohortLabel}
+              </span>
+            ) : null}
           </span>
 
           <div className="flex flex-wrap items-center gap-2">

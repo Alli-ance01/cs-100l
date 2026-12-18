@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getFirebaseAdmin, isFirebaseAdminConfigured } from "@/lib/firebase-admin";
+import { DEFAULT_COHORT_ID, DEFAULT_FACULTY_ID } from "@/lib/platform";
 
 export const maxDuration = 30;
 
@@ -13,6 +14,8 @@ const SubscribeSchema = z.object({
       auth: z.string().min(1),
     }),
   }),
+  cohortId: z.string().min(1).max(60).optional(),
+  facultyId: z.string().min(1).max(60).optional(),
   courseIds: z.array(z.string()).nullable().optional(),
 });
 
@@ -42,7 +45,7 @@ export async function POST(req: Request) {
       );
     }
 
-    const { subscription, courseIds } = parsed.data;
+    const { subscription, courseIds, cohortId, facultyId } = parsed.data;
     const id = hashEndpoint(subscription.endpoint);
     const { db } = getFirebaseAdmin();
 
@@ -54,6 +57,8 @@ export async function POST(req: Request) {
           id,
           endpoint: subscription.endpoint,
           keys: subscription.keys,
+          cohortId: cohortId || DEFAULT_COHORT_ID,
+          facultyId: facultyId || DEFAULT_FACULTY_ID,
           courseIds: courseIds ?? null,
           updatedAt: new Date().toISOString(),
         },

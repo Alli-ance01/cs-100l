@@ -1,12 +1,31 @@
 "use client";
 
+import { usePlatform } from "@/components/PlatformProvider";
+import { splitBrandWordmark } from "@/lib/platform";
+
 interface BrandLogoProps {
   size?: "sm" | "md";
   showSubtitle?: boolean;
 }
 
 export function BrandLogo({ size = "md", showSubtitle = true }: BrandLogoProps) {
+  const { config, multiDeptActive, isPreviewMode, activeDepartment, activeCohort } =
+    usePlatform();
   const iconBox = size === "sm" ? "h-8 w-8 rounded-lg" : "h-9 w-9 rounded-xl";
+  const { prefix, accent } = splitBrandWordmark(config.brandName);
+
+  const emblemCode =
+    multiDeptActive || isPreviewMode
+      ? activeDepartment.code.slice(0, 3).toUpperCase()
+      : "CS";
+
+  const pillBadge =
+    multiDeptActive || isPreviewMode ? `${activeCohort.level}L` : "2K31";
+
+  const subtitle =
+    multiDeptActive || isPreviewMode
+      ? `UI · ${activeDepartment.name} ${activeCohort.level}L`
+      : config.brandTagline || "UI Computer Science · WAT";
 
   return (
     <div className="flex items-center gap-2.5">
@@ -41,27 +60,28 @@ export function BrandLogo({ size = "md", showSubtitle = true }: BrandLogoProps) 
             textAnchor="middle"
             fill="#090D16"
             fontFamily="ui-monospace, monospace"
-            fontSize="8"
+            fontSize={emblemCode.length > 2 ? "7.2" : "8"}
             fontWeight="900"
-            letterSpacing="0.8"
+            letterSpacing="0.6"
           >
-            CS
+            {emblemCode}
           </text>
         </svg>
       </div>
 
       <div className="min-w-0">
         <div className="flex items-center gap-1.5">
-          <span className="text-[15.5px] font-bold leading-none tracking-[-0.025em] text-slate-900 dark:text-white">
-            CS<span className="text-amber-500">Desk</span>
+          <span className="truncate text-[15.5px] font-bold leading-none tracking-[-0.025em] text-slate-900 dark:text-white">
+            {prefix}
+            {accent ? <span className="text-amber-500">{accent}</span> : null}
           </span>
-          <span className="rounded-md bg-slate-900 px-1.5 py-0.5 font-mono text-[9.5px] font-bold tracking-wider text-amber-400 dark:bg-amber-400/15 dark:text-amber-300">
-            2K31
+          <span className="shrink-0 rounded-md bg-slate-900 px-1.5 py-0.5 font-mono text-[9.5px] font-bold tracking-wider text-amber-400 dark:bg-amber-400/15 dark:text-amber-300">
+            {pillBadge}
           </span>
         </div>
         {showSubtitle ? (
           <div className="mt-1 truncate text-[11px] font-medium tracking-[-0.005em] text-slate-500 dark:text-slate-400">
-            UI Computer Science · WAT
+            {subtitle}
           </div>
         ) : null}
       </div>
