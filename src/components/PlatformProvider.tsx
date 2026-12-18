@@ -10,6 +10,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { sendDeviceTelemetryPing } from "@/lib/device-telemetry";
 import { getFirebaseClient } from "@/lib/firebase-client";
 import {
   DEFAULT_COHORTS,
@@ -20,7 +21,7 @@ import {
   getPublicCohorts,
   isMultiDepartmentActive,
 } from "@/lib/platform";
-import { detectDevicePushStatus } from "@/lib/push-client";
+import { detectDevicePushStatus, PUSH_UPDATED_EVENT } from "@/lib/push-client";
 import type { Cohort, Department, Faculty, PlatformConfig } from "@/lib/types";
 
 const SELECTED_COHORT_KEY = "csdesk_cohort_v1";
@@ -195,6 +196,29 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       ? `${brand} — UI ${activeDepartment.name} (${activeCohort.level}L)`
       : `${brand} — UI Computer Science (2K31)`;
   }, [config.brandName, multiDeptActive, isPreviewMode, activeDepartment.name, activeCohort.level]);
+
+  // Lightweight unique-device telemetry (tracks unique visits, best-effort device name, installs, and push status)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const timer = setTimeout(() => {
+      void sendDeviceTelemetryPing({ cohortId: activeCohort.id });
+    }, 900);
+
+    const onInstalled = () => {
+      void sendDeviceTelemetryPing({ cohortId: activeCohort.id, forceInstalled: true });
+    };
+    const onPushChange = () => {
+      void sendDeviceTelemetryPing({ cohortId: activeCohort.id });
+    };
+
+    window.addEventListener("appinstalled", onInstalled);
+    window.addEventListener(PUSH_UPDATED_EVENT, onPushChange);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("appinstalled", onInstalled);
+      window.removeEventListener(PUSH_UPDATED_EVENT, onPushChange);
+    };
+  }, [activeCohort.id]);
 
   const setSelectedCohortId = useCallback(
     (cohortId: string) => {

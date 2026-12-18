@@ -142,5 +142,10 @@ service cloud.firestore {
     match /pushSubscriptions/{subId} {
       allow read, write: if false;
     }
+
+    // Anonymous device analytics for Founder HQ; Server Admin SDK only
+    match /deviceTelemetry/{deviceId} {
+      allow read, write: if false;
+    }
   }
 }

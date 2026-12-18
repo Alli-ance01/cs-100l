@@ -7,10 +7,14 @@ import {
   type User,
 } from "firebase/auth";
 import {
+  BarChart3,
+  BellRing,
   Building2,
+  Download,
   Eye,
   GraduationCap,
   KeyRound,
+  Laptop,
   Layers,
   Loader2,
   Lock,
@@ -20,7 +24,9 @@ import {
   Save,
   Shield,
   Sliders,
+  Smartphone,
   Sparkles,
+  Tablet,
   Trash2,
   UserPlus,
   Users,
@@ -39,6 +45,7 @@ import { Toggle } from "@/components/ui/Toggle";
 import { getFriendlyErrorMessage } from "@/lib/errors";
 import { getFirebaseClient, isFirebaseClientConfigured } from "@/lib/firebase-client";
 import { getPublicCohorts, isMultiDepartmentActive } from "@/lib/platform";
+import { formatRelativeTime } from "@/lib/time";
 import type {
   Cohort,
   Department,
@@ -48,7 +55,23 @@ import type {
   RepRole,
 } from "@/lib/types";
 
-type HqTab = "overview" | "faculties" | "reps";
+type HqTab = "overview" | "analytics" | "faculties" | "reps";
+type DeviceFilter = "all" | "installed" | "push" | "browser_only";
+
+interface TelemetryDeviceItem {
+  deviceId: string;
+  deviceName: string;
+  deviceType: string;
+  os: string;
+  browser: string;
+  installed: boolean;
+  pushEnabled: boolean;
+  cohortId: string;
+  cohortLabel: string;
+  visits: number;
+  firstSeenAt: string;
+  lastSeenAt: string;
+}
 
 interface HqPayload {
   currentRep: RepProfile;
@@ -62,6 +85,16 @@ interface HqPayload {
     totalCourses: number;
     subscribersByCohort: Record<string, number>;
     openDeskPendingByCohort: Record<string, number>;
+  };
+  analytics?: {
+    uniqueDevices: number;
+    activeLast24h: number;
+    installedCount: number;
+    pushSubscribedCount: number;
+    pushEnabledDevices: number;
+    byOs: Record<string, number>;
+    byDeviceType: Record<string, number>;
+    recentDevices: TelemetryDeviceItem[];
   };
 }
 
@@ -88,6 +121,7 @@ export default function FounderHqPage() {
 
   // Active HQ tab & action busy key
   const [tab, setTab] = useState<HqTab>("overview");
+  const [deviceFilter, setDeviceFilter] = useState<DeviceFilter>("all");
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
   // Branding & Config drafts
@@ -284,6 +318,14 @@ export default function FounderHqPage() {
     []
   );
 
+  const filteredDevices = useMemo(() => {
+    const list = hqData?.analytics?.recentDevices || [];
+    if (deviceFilter === "installed") return list.filter((d) => d.installed);
+    if (deviceFilter === "push") return list.filter((d) => d.pushEnabled);
+    if (deviceFilter === "browser_only") return list.filter((d) => !d.installed);
+    return list;
+  }, [hqData, deviceFilter]);
+
   if (!configured) {
     return (
       <AppShell>
@@ -427,10 +469,11 @@ export default function FounderHqPage() {
           </div>
 
           {/* HQ Sub-Tabs */}
-          <div className="cs-surface grid grid-cols-3 gap-1 rounded-2xl p-1.5">
+          <div className="cs-surface grid grid-cols-2 gap-1 rounded-2xl p-1.5 sm:grid-cols-4">
             {(
               [
                 { id: "overview", label: "Launch & Brand", icon: Sliders },
+                { id: "analytics", label: "Analytics", icon: BarChart3 },
                 { id: "faculties", label: "Faculties & Depts", icon: Building2 },
                 { id: "reps", label: "Dept Reps", icon: Users },
               ] as const
@@ -460,14 +503,51 @@ export default function FounderHqPage() {
             <div className="animate-page-enter space-y-4">
               {/* Quick Stats */}
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                <div className="cs-surface rounded-2xl p-3.5">
+                <button
+                  type="button"
+                  onClick={() => setTab("analytics")}
+                  className="cs-surface rounded-2xl p-3.5 text-left transition hover:border-amber-400/50"
+                >
                   <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                    Push Devices
+                    Unique Devices
+                  </div>
+                  <div className="mt-1 flex items-baseline gap-1.5 font-mono text-2xl font-bold text-slate-900 dark:text-white">
+                    <span>{hqData.analytics?.uniqueDevices ?? 0}</span>
+                    <span className="text-[10.5px] font-medium text-emerald-600 dark:text-emerald-400">
+                      {hqData.analytics?.activeLast24h ?? 0} today
+                    </span>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDeviceFilter("installed");
+                    setTab("analytics");
+                  }}
+                  className="cs-surface rounded-2xl p-3.5 text-left transition hover:border-amber-400/50"
+                >
+                  <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                    App Installs
+                  </div>
+                  <div className="mt-1 font-mono text-2xl font-bold text-slate-900 dark:text-white">
+                    {hqData.analytics?.installedCount ?? 0}
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDeviceFilter("push");
+                    setTab("analytics");
+                  }}
+                  className="cs-surface rounded-2xl p-3.5 text-left transition hover:border-amber-400/50"
+                >
+                  <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                    Push Alerts ON
                   </div>
                   <div className="mt-1 font-mono text-2xl font-bold text-slate-900 dark:text-white">
                     {hqData.stats.totalSubscribers}
                   </div>
-                </div>
+                </button>
                 <div className="cs-surface rounded-2xl p-3.5">
                   <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                     Public Cohorts
@@ -477,22 +557,6 @@ export default function FounderHqPage() {
                     <span className="text-xs font-normal text-slate-400">
                       /{hqData.cohorts.length}
                     </span>
-                  </div>
-                </div>
-                <div className="cs-surface rounded-2xl p-3.5">
-                  <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                    Active Reps
-                  </div>
-                  <div className="mt-1 font-mono text-2xl font-bold text-slate-900 dark:text-white">
-                    {hqData.reps.filter((r) => r.active).length}
-                  </div>
-                </div>
-                <div className="cs-surface rounded-2xl p-3.5">
-                  <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                    Total Courses
-                  </div>
-                  <div className="mt-1 font-mono text-2xl font-bold text-slate-900 dark:text-white">
-                    {hqData.stats.totalCourses}
                   </div>
                 </div>
               </div>
@@ -648,7 +712,212 @@ export default function FounderHqPage() {
             </div>
           ) : null}
 
-          {/* TAB 2: FACULTIES, DEPARTMENTS & COHORTS */}
+          {/* TAB 2: DEVICE & ADOPTION ANALYTICS */}
+          {tab === "analytics" ? (
+            <div className="animate-page-enter space-y-4">
+              {(() => {
+                const a = hqData.analytics;
+                const unique = a?.uniqueDevices ?? 0;
+                const installed = a?.installedCount ?? 0;
+                const pushCount = Math.max(
+                  hqData.stats.totalSubscribers,
+                  a?.pushEnabledDevices ?? 0
+                );
+                const installPct = unique > 0 ? Math.round((installed / unique) * 100) : 0;
+                const pushPct = unique > 0 ? Math.round((pushCount / unique) * 100) : 0;
+                const osEntries = Object.entries(a?.byOs || {}).sort((x, y) => y[1] - x[1]);
+
+                return (
+                  <>
+                    {/* Top KPI Cards */}
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                      <div className="cs-surface rounded-2xl p-4">
+                        <div className="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400">
+                          <span>Unique Devices Checked</span>
+                          <Smartphone className="h-4 w-4 text-sky-500" />
+                        </div>
+                        <div className="mt-2 font-mono text-3xl font-bold text-slate-900 dark:text-white">
+                          {unique}
+                        </div>
+                        <p className="mt-1 text-[11px] text-emerald-600 dark:text-emerald-400">
+                          {a?.activeLast24h ?? 0} active in the last 24h
+                        </p>
+                      </div>
+
+                      <div className="cs-surface rounded-2xl p-4">
+                        <div className="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400">
+                          <span>Installed App (PWA)</span>
+                          <Download className="h-4 w-4 text-amber-500" />
+                        </div>
+                        <div className="mt-2 flex items-baseline gap-2">
+                          <span className="font-mono text-3xl font-bold text-slate-900 dark:text-white">
+                            {installed}
+                          </span>
+                          <span className="rounded-md bg-amber-400/15 px-1.5 py-0.5 font-mono text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                            {installPct}%
+                          </span>
+                        </div>
+                        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-white/10">
+                          <div
+                            className="h-full rounded-full bg-amber-400 transition-all"
+                            style={{ width: `${Math.min(100, installPct)}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="cs-surface rounded-2xl p-4">
+                        <div className="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400">
+                          <span>Push Alerts Enabled</span>
+                          <BellRing className="h-4 w-4 text-emerald-500" />
+                        </div>
+                        <div className="mt-2 flex items-baseline gap-2">
+                          <span className="font-mono text-3xl font-bold text-slate-900 dark:text-white">
+                            {pushCount}
+                          </span>
+                          <span className="rounded-md bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                            {Math.min(100, pushPct)}%
+                          </span>
+                        </div>
+                        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-white/10">
+                          <div
+                            className="h-full rounded-full bg-emerald-500 transition-all"
+                            style={{ width: `${Math.min(100, pushPct)}%` }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Platform & OS Breakdown */}
+                    {osEntries.length > 0 ? (
+                      <div className="cs-surface flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3">
+                        <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                          Platform Mix
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {osEntries.map(([osName, count]) => (
+                            <span
+                              key={osName}
+                              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/80 bg-slate-50/80 px-2.5 py-1 text-[11.5px] font-semibold text-slate-700 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-200"
+                            >
+                              <span>{osName}</span>
+                              <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
+                                {count}
+                              </span>
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    ) : null}
+
+                    {/* Unique Devices List */}
+                    <div className="cs-surface overflow-hidden rounded-2xl">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3 dark:border-white/[0.06]">
+                        <div>
+                          <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                            Checked Devices ({filteredDevices.length})
+                          </h2>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                            Best-effort device model reported by browser · zero personal data stored.
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap gap-1">
+                          {(
+                            [
+                              { id: "all", label: "All" },
+                              { id: "installed", label: "Installed" },
+                              { id: "push", label: "Push ON" },
+                              { id: "browser_only", label: "Not Installed" },
+                            ] as const
+                          ).map((f) => (
+                            <button
+                              key={f.id}
+                              type="button"
+                              onClick={() => setDeviceFilter(f.id)}
+                              className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+                                deviceFilter === f.id
+                                  ? "bg-slate-900 text-white dark:bg-amber-400 dark:text-slate-950"
+                                  : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-white/[0.05] dark:text-slate-300"
+                              }`}
+                            >
+                              {f.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {filteredDevices.length === 0 ? (
+                        <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400">
+                          No devices logged for this filter yet. Devices appear automatically
+                          as soon as coursemates open the site.
+                        </div>
+                      ) : (
+                        <div className="divide-y divide-slate-100 dark:divide-white/[0.06]">
+                          {filteredDevices.map((dev) => (
+                            <div
+                              key={dev.deviceId}
+                              className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+                            >
+                              <div className="flex min-w-0 items-center gap-3">
+                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600 dark:bg-white/[0.06] dark:text-slate-300">
+                                  {dev.deviceType === "desktop" ? (
+                                    <Laptop className="h-4 w-4" />
+                                  ) : dev.deviceType === "tablet" ? (
+                                    <Tablet className="h-4 w-4" />
+                                  ) : (
+                                    <Smartphone className="h-4 w-4" />
+                                  )}
+                                </span>
+                                <div className="min-w-0">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="truncate text-xs font-bold text-slate-900 dark:text-white">
+                                      {dev.deviceName}
+                                    </span>
+                                    <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600 dark:bg-white/10 dark:text-slate-300">
+                                      {dev.cohortLabel}
+                                    </span>
+                                  </div>
+                                  <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                                    {dev.os} · {dev.visits} {dev.visits === 1 ? "visit" : "visits"} ·
+                                    Last seen {formatRelativeTime(dev.lastSeenAt)}
+                                  </p>
+                                </div>
+                              </div>
+
+                              <div className="flex shrink-0 items-center gap-1.5">
+                                {dev.installed ? (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/20 px-2 py-0.5 text-[10.5px] font-bold text-amber-800 dark:text-amber-300">
+                                    <Download className="h-3 w-3" />
+                                    Installed
+                                  </span>
+                                ) : (
+                                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-semibold text-slate-500 dark:bg-white/[0.06] dark:text-slate-400">
+                                    Browser
+                                  </span>
+                                )}
+                                {dev.pushEnabled ? (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10.5px] font-bold text-emerald-700 dark:text-emerald-300">
+                                    <BellRing className="h-3 w-3" />
+                                    Push ON
+                                  </span>
+                                ) : (
+                                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-semibold text-slate-400 dark:bg-white/[0.04] dark:text-slate-500">
+                                    No Push
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </>
+                );
+              })()}
+            </div>
+          ) : null}
+
+          {/* TAB 3: FACULTIES, DEPARTMENTS & COHORTS */}
           {tab === "faculties" ? (
             <div className="animate-page-enter space-y-4">
               {hqData.faculties.map((fac) => {

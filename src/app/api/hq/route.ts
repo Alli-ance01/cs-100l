@@ -128,13 +128,15 @@ export async function GET(req: Request) {
     const { rep, db } = await verifySuperAdminFromRequest(req);
     await ensureSeededRegistry(db);
 
-    const [registry, repsSnap, subsSnap, deskSnap, coursesSnap] = await Promise.all([
-      loadPlatformRegistry(db),
-      db.collection("reps").orderBy("createdAt", "asc").get(),
-      db.collection("pushSubscriptions").get(),
-      db.collection("openDeskSubmissions").get(),
-      db.collection("courses").get(),
-    ]);
+    const [registry, repsSnap, subsSnap, deskSnap, coursesSnap, telemetrySnap] =
+      await Promise.all([
+        loadPlatformRegistry(db),
+        db.collection("reps").orderBy("createdAt", "asc").get(),
+        db.collection("pushSubscriptions").get(),
+        db.collection("openDeskSubmissions").get(),
+        db.collection("courses").get(),
+        db.collection("deviceTelemetry").orderBy("lastSeenAt", "desc").limit(300).get(),
+      ]);
 
     const reps: RepProfile[] = repsSnap.docs.map((d) => ({
       uid: d.id,
@@ -157,6 +159,59 @@ export async function GET(req: Request) {
       }
     });
 
+    const nowMs = Date.now();
+    const dayMs = 24 * 60 * 60 * 1000;
+    const byOs: Record<string, number> = {};
+    const byDeviceType: Record<string, number> = { mobile: 0, tablet: 0, desktop: 0 };
+    let activeLast24h = 0;
+    let installedCount = 0;
+    let pushEnabledTelemetryCount = 0;
+
+    const cohortLabelMap = new Map(
+      registry.cohorts.map((c) => [c.id, c.shortLabel])
+    );
+
+    const recentDevices = telemetrySnap.docs.map((docSnap) => {
+      const data = docSnap.data() as {
+        deviceId?: string;
+        deviceName?: string;
+        deviceType?: string;
+        os?: string;
+        browser?: string;
+        installed?: boolean;
+        pushEnabled?: boolean;
+        cohortId?: string;
+        visits?: number;
+        firstSeenAt?: string;
+        lastSeenAt?: string;
+      };
+      const os = data.os || "Other";
+      byOs[os] = (byOs[os] || 0) + 1;
+      const dtype = data.deviceType || "mobile";
+      byDeviceType[dtype] = (byDeviceType[dtype] || 0) + 1;
+      if (data.installed) installedCount += 1;
+      if (data.pushEnabled) pushEnabledTelemetryCount += 1;
+      if (data.lastSeenAt && nowMs - new Date(data.lastSeenAt).getTime() <= dayMs) {
+        activeLast24h += 1;
+      }
+
+      const cid = data.cohortId || DEFAULT_COHORT_ID;
+      return {
+        deviceId: docSnap.id,
+        deviceName: data.deviceName || "Unknown Device",
+        deviceType: dtype,
+        os,
+        browser: data.browser || "Browser",
+        installed: Boolean(data.installed),
+        pushEnabled: Boolean(data.pushEnabled),
+        cohortId: cid,
+        cohortLabel: cohortLabelMap.get(cid) || cid,
+        visits: typeof data.visits === "number" ? data.visits : 1,
+        firstSeenAt: data.firstSeenAt || data.lastSeenAt || "",
+        lastSeenAt: data.lastSeenAt || "",
+      };
+    });
+
     return NextResponse.json({
       currentRep: rep,
       ...registry,
@@ -166,6 +221,16 @@ export async function GET(req: Request) {
         totalCourses: coursesSnap.size,
         subscribersByCohort,
         openDeskPendingByCohort,
+      },
+      analytics: {
+        uniqueDevices: telemetrySnap.size,
+        activeLast24h,
+        installedCount,
+        pushSubscribedCount: subsSnap.size,
+        pushEnabledDevices: pushEnabledTelemetryCount,
+        byOs,
+        byDeviceType,
+        recentDevices: recentDevices.slice(0, 100),
       },
     });
   } catch (err) {
