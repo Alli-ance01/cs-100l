@@ -1,5 +1,6 @@
 "use client";
 
+import { onAuthStateChanged } from "firebase/auth";
 import {
   ArrowLeft,
   Bell,
@@ -18,13 +19,14 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BrandLogo } from "./BrandLogo";
 import { DepartmentSwitcherModal } from "./DepartmentSwitcherModal";
 import { LivePushToast } from "./LivePushToast";
 import { usePlatform } from "./PlatformProvider";
 import { useTheme } from "./ThemeProvider";
+import { getFirebaseClient } from "@/lib/firebase-client";
 
 interface AppShellProps {
   children: ReactNode;
@@ -40,6 +42,7 @@ export function AppShell({
   upcomingTaskCount = 0,
 }: AppShellProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const { theme, toggleTheme } = useTheme();
   const {
     multiDeptActive,
@@ -49,6 +52,35 @@ export function AppShell({
     exitPreviewMode,
   } = usePlatform();
   const [deptPickerOpen, setDeptPickerOpen] = useState(false);
+  const [hasSignedInRep, setHasSignedInRep] = useState(false);
+  const logoTapRef = useRef<{ count: number; lastTap: number }>({
+    count: 0,
+    lastTap: 0,
+  });
+
+  useEffect(() => {
+    const client = getFirebaseClient();
+    if (!client) return;
+    const unsub = onAuthStateChanged(client.auth, (user) => {
+      setHasSignedInRep(Boolean(user));
+    });
+    return () => unsub();
+  }, []);
+
+  const handleLogoTap = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    const now = Date.now();
+    if (now - logoTapRef.current.lastTap > 2200) {
+      logoTapRef.current = { count: 1, lastTap: now };
+      return;
+    }
+    const nextCount = logoTapRef.current.count + 1;
+    logoTapRef.current = { count: nextCount, lastTap: now };
+    if (nextCount >= 5) {
+      e.preventDefault();
+      logoTapRef.current = { count: 0, lastTap: 0 };
+      router.push("/rep");
+    }
+  };
 
   const isOpenDeskMode = pathname.startsWith("/opendesk");
   const isRepMode = pathname.startsWith("/rep");
@@ -109,7 +141,11 @@ export function AppShell({
       <header className="sticky top-0 z-30 border-b border-slate-200/75 bg-white/80 backdrop-blur-xl transition-colors duration-300 dark:border-white/[0.07] dark:bg-[#080C16]/80">
         <div className="mx-auto max-w-3xl px-4 py-3 sm:px-5">
           <div className="flex items-center justify-between gap-2">
-            <Link href="/" className="min-w-0 transition-opacity hover:opacity-90">
+            <Link
+              href="/"
+              onClick={handleLogoTap}
+              className="min-w-0 select-none transition-opacity hover:opacity-90"
+            >
               <BrandLogo />
             </Link>
 
@@ -176,14 +212,16 @@ export function AppShell({
                     <span className="hidden sm:inline">Venues</span>
                   </Link>
 
-                  <Link
-                    href="/rep"
-                    className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-slate-200/80 bg-slate-100/70 px-2.5 text-xs font-semibold text-slate-800 transition hover:bg-slate-200/70 active:scale-95 dark:border-white/10 dark:bg-white/[0.05] dark:text-slate-200 dark:hover:bg-white/[0.1]"
-                    title="Course Rep Console"
-                  >
-                    <ShieldCheck className="h-3.5 w-3.5 text-amber-500" />
-                    <span>Rep</span>
-                  </Link>
+                  {hasSignedInRep ? (
+                    <Link
+                      href="/rep"
+                      className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-slate-200/80 bg-slate-100/70 px-2.5 text-xs font-semibold text-slate-800 transition hover:bg-slate-200/70 active:scale-95 dark:border-white/10 dark:bg-white/[0.05] dark:text-slate-200 dark:hover:bg-white/[0.1]"
+                      title="Course Rep Console"
+                    >
+                      <ShieldCheck className="h-3.5 w-3.5 text-amber-500" />
+                      <span>Rep</span>
+                    </Link>
+                  ) : null}
                 </>
               )}
             </div>

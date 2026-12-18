@@ -414,6 +414,16 @@ export default function RepConsolePage() {
                 </button>
               ) : null}
 
+              {currentRep.isSuperAdmin ? (
+                <Link
+                  href="/hq"
+                  className="inline-flex items-center gap-1 rounded-xl border border-amber-300/80 bg-amber-50/90 px-2.5 py-1.5 font-mono text-[11px] font-bold text-amber-900 transition hover:bg-amber-100 active:scale-95 dark:border-amber-400/30 dark:bg-amber-400/15 dark:text-amber-300"
+                  title="Founder Control Panel"
+                >
+                  HQ
+                </Link>
+              ) : null}
+
               <button
                 type="button"
                 onClick={handleSignOut}
