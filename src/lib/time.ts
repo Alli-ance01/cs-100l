@@ -264,6 +264,12 @@ export function resolveMergedDaySchedule(params: {
       const resolvedVenue = item.venueId ? (venueMap.get(item.venueId) ?? null) : null;
       const deliveryMode =
         item.deliveryMode || (item.meetingUrl ? "virtual" : "physical");
+      const isImpromptu = item.isImpromptu !== false;
+      const resolvedStatus = isImpromptu
+        ? "impromptu"
+        : deliveryMode === "virtual" || Boolean(item.meetingUrl)
+        ? "virtual_link"
+        : "normal";
 
       return {
         key: `impromptu_${item.id}`,
@@ -283,13 +289,14 @@ export function resolveMergedDaySchedule(params: {
         endTime: item.endTime,
         originalStartTime: item.startTime,
         originalEndTime: item.endTime,
-        status: "impromptu",
+        status: resolvedStatus,
         venue: item.customVenueName ? null : resolvedVenue,
         customVenueName: item.customVenueName,
         originalVenue: resolvedVenue,
         lecturer: course?.lecturer || "Course Rep Notice",
         reason: item.note,
         impromptuTitle: item.title,
+        isImpromptu,
         updatedByName: item.updatedByName,
         updatedByRole: item.updatedByRole,
         updatedByCohortLabel: item.updatedByCohortLabel,

@@ -175,6 +175,110 @@ describe("time & schedule resolution", () => {
     expect(sessions[sessions.length - 1]?.impromptuTitle).toBe("Impromptu CA Test");
   });
 
+  it("renders posted non-impromptu classes as virtual_link or normal instead of impromptu", () => {
+    const posted: ImpromptuSession[] = [
+      {
+        id: "sched-v",
+        date: "2026-12-14",
+        courseId: "csc-101",
+        title: "Regular Zoom Lecture",
+        kind: "class",
+        isImpromptu: false,
+        deliveryMode: "virtual",
+        platform: "zoom",
+        meetingUrl: "https://zoom.us/j/123",
+        startTime: "10:00",
+        endTime: "12:00",
+        updatedByUid: "rep-1",
+        updatedByName: "Tunde",
+        updatedByRole: "lead_rep",
+        updatedAt: "2026-12-14T08:00:00.000Z",
+      },
+      {
+        id: "sched-p",
+        date: "2026-12-14",
+        courseId: "ges-101",
+        title: "Regular Physical Class",
+        kind: "class",
+        isImpromptu: false,
+        deliveryMode: "physical",
+        venueId: "llt",
+        startTime: "16:00",
+        endTime: "17:00",
+        updatedByUid: "rep-1",
+        updatedByName: "Tunde",
+        updatedByRole: "lead_rep",
+        updatedAt: "2026-12-14T08:00:00.000Z",
+      },
+    ];
+
+    const sessions = resolveMergedDaySchedule({
+      dateISO: "2026-12-14",
+      slots: [],
+      overrides: [],
+      impromptu: posted,
+      courses: FIXTURE_COURSES,
+      venues: FIXTURE_VENUES,
+    });
+
+    expect(sessions[0]?.status).toBe("virtual_link");
+    expect(sessions[0]?.isImpromptu).toBe(false);
+    expect(sessions[1]?.status).toBe("normal");
+    expect(sessions[1]?.isImpromptu).toBe(false);
+  });
+
+  it("treats posted classes with isImpromptu=false as scheduled or virtual link instead of impromptu", () => {
+    const posted: ImpromptuSession[] = [
+      {
+        id: "sched-virtual",
+        date: "2026-12-14",
+        courseId: "csc-101",
+        title: "Week 3 Zoom Lecture",
+        kind: "class",
+        isImpromptu: false,
+        deliveryMode: "virtual",
+        platform: "zoom",
+        meetingUrl: "https://zoom.us/j/123",
+        startTime: "10:00",
+        endTime: "12:00",
+        updatedByUid: "rep-1",
+        updatedByName: "Tunde",
+        updatedByRole: "lead_rep",
+        updatedAt: "2026-12-14T08:00:00.000Z",
+      },
+      {
+        id: "sched-phys",
+        date: "2026-12-14",
+        courseId: "ges-101",
+        title: "Use of English Lecture",
+        kind: "class",
+        isImpromptu: false,
+        deliveryMode: "physical",
+        venueId: "llt",
+        startTime: "12:00",
+        endTime: "13:00",
+        updatedByUid: "rep-1",
+        updatedByName: "Tunde",
+        updatedByRole: "lead_rep",
+        updatedAt: "2026-12-14T08:00:00.000Z",
+      },
+    ];
+
+    const sessions = resolveMergedDaySchedule({
+      dateISO: "2026-12-14",
+      slots: [],
+      overrides: [],
+      impromptu: posted,
+      courses: FIXTURE_COURSES,
+      venues: FIXTURE_VENUES,
+    });
+
+    expect(sessions[0]?.status).toBe("virtual_link");
+    expect(sessions[0]?.isImpromptu).toBe(false);
+    expect(sessions[1]?.status).toBe("normal");
+    expect(sessions[1]?.isImpromptu).toBe(false);
+  });
+
   it("selects ongoing or next upcoming non-cancelled class", () => {
     const sessions = resolveMergedDaySchedule({
       dateISO: "2026-12-14",

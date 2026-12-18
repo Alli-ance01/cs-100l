@@ -73,6 +73,7 @@ const PublishSchema = z.discriminatedUnion("mode", [
     courseId: z.string().min(1),
     title: z.string().min(2).max(120),
     kind: z.enum(["class", "test", "tutorial"]),
+    isImpromptu: z.boolean().default(false),
     startTime: z.string().regex(/^\d{2}:\d{2}$/),
     endTime: z.string().regex(/^\d{2}:\d{2}$/),
     deliveryMode: z.enum(["virtual", "physical"]).optional(),
@@ -321,11 +322,13 @@ export async function POST(req: Request) {
       linkUrl = meetingUrl;
       linkLabel = meetingUrl ? `Join ${getPlatformLabel(platform)}` : "";
 
+      const isImpromptu = Boolean(data.isImpromptu);
       const sessionPayload = {
         date: dateISO,
         courseId: data.courseId,
         title: impromptuTitle,
         kind: data.kind,
+        isImpromptu,
         startTime,
         endTime,
         deliveryMode: isVirtual ? "virtual" : "physical",
@@ -360,10 +363,17 @@ export async function POST(req: Request) {
         await db.collection("impromptuSessions").add(sessionPayload);
       }
 
-      alertType = "impromptu";
-      headline = `${isEditingImpromptu ? "Updated " : ""}${
-        isVirtual ? "Virtual" : "Impromptu"
-      } ${data.kind.toUpperCase()}: ${courseCode} — ${impromptuTitle}`;
+      alertType = isImpromptu ? "impromptu" : isVirtual ? "virtual_link" : "general";
+      const kindWord =
+        data.kind === "test"
+          ? "Test"
+          : data.kind === "tutorial"
+          ? "Tutorial"
+          : "Class";
+      const editPrefix = isEditingImpromptu ? "Updated " : "";
+      headline = isImpromptu
+        ? `${editPrefix}Impromptu ${isVirtual ? "Virtual " : ""}${kindWord}: ${courseCode} — ${impromptuTitle}`
+        : `${editPrefix}${isVirtual ? "Virtual " : ""}${kindWord}: ${courseCode} — ${impromptuTitle}`;
       details = `${startTime}–${endTime} · ${venueName}${meetingCode ? ` (${meetingCode})` : ""}${
         reason ? ` · ${reason}` : ""
       }`;

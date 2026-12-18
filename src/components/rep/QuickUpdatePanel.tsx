@@ -105,6 +105,7 @@ export function QuickUpdatePanel({
   const [impVenueId, setImpVenueId] = useState("");
   const [impCustomVenue, setImpCustomVenue] = useState("");
   const [impNote, setImpNote] = useState("");
+  const [impIsImpromptu, setImpIsImpromptu] = useState(false);
   const [impNotifyEdit, setImpNotifyEdit] = useState(false);
   const [overrideSendPush, setOverrideSendPush] = useState(true);
 
@@ -247,6 +248,7 @@ export function QuickUpdatePanel({
     );
     setImpCustomVenue(session.customVenueName || "");
     setImpNote(session.reason || "");
+    setImpIsImpromptu(session.isImpromptu !== false);
     setImpNotifyEdit(false);
     setImpromptuOpen(true);
   };
@@ -295,6 +297,7 @@ export function QuickUpdatePanel({
               setImpCode("");
               setImpTitle("");
               setImpNote("");
+              setImpIsImpromptu(false);
               setImpNotifyEdit(sendPush);
               setImpromptuOpen(true);
             }}
@@ -333,7 +336,9 @@ export function QuickUpdatePanel({
                       {formatTime12h(s.startTime)} – {formatTime12h(s.endTime)}
                     </span>
                     <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                      {s.status.replace(/_/g, " ")}
+                      {s.status === "normal"
+                        ? "Scheduled"
+                        : s.status.replace(/_/g, " ")}
                     </span>
                     {s.deliveryMode === "virtual" ? (
                       <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-extrabold text-sky-900 dark:bg-sky-500/20 dark:text-sky-300">
@@ -733,7 +738,9 @@ export function QuickUpdatePanel({
                   <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
                     {editingImpromptuId
                       ? "Edit Posted Class / Link"
-                      : "Post Virtual or Impromptu Class"}
+                      : impIsImpromptu
+                      ? "Post Impromptu Class / Session"
+                      : "Post Class / Virtual Link"}
                   </h3>
                 </div>
 
@@ -906,7 +913,14 @@ export function QuickUpdatePanel({
                 />
               </div>
 
-              <div className="pt-1">
+              <div className="space-y-2.5 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-white/10 dark:bg-white/[0.03]">
+                <Toggle
+                  size="sm"
+                  checked={impIsImpromptu}
+                  onChange={setImpIsImpromptu}
+                  label="Mark as Impromptu Class"
+                  description="Shows an 'Impromptu' alert banner instead of a normal scheduled class."
+                />
                 <Toggle
                   size="sm"
                   checked={editingImpromptuId ? impNotifyEdit : sendPush}
@@ -945,6 +959,7 @@ export function QuickUpdatePanel({
                       courseId: impCourseId,
                       title: impTitle.trim(),
                       kind: impKind,
+                      isImpromptu: impIsImpromptu,
                       startTime: impStart,
                       endTime: impEnd,
                       deliveryMode: impMode,

@@ -153,6 +153,7 @@ export interface ImpromptuSession {
   courseId: string;
   title: string;
   kind: ImpromptuKind;
+  isImpromptu?: boolean;
   startTime: string; // HH:MM
   endTime: string; // HH:MM
   deliveryMode?: DeliveryMode;
@@ -323,6 +324,7 @@ export interface MergedClassSession {
   lecturer: string;
   reason?: string;
   impromptuTitle?: string;
+  isImpromptu?: boolean;
   updatedByName?: string;
   updatedByRole?: RepRole;
   updatedByCohortLabel?: string;
