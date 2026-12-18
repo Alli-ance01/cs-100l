@@ -7,6 +7,7 @@ import {
   Clock,
   Loader2,
   MapPin,
+  Pencil,
   Plus,
   RotateCcw,
   Trash2,
@@ -14,6 +15,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { useToast } from "@/components/ToastProvider";
 import { CustomDatePicker } from "@/components/ui/CustomDatePicker";
 import { CustomSelect } from "@/components/ui/CustomSelect";
@@ -89,6 +91,8 @@ export function QuickUpdatePanel({
   const [reason, setReason] = useState("");
 
   const [impromptuOpen, setImpromptuOpen] = useState(false);
+  const [editingImpromptuId, setEditingImpromptuId] = useState<string | null>(null);
+  const [impDate, setImpDate] = useState(() => getLagosTodayISO());
   const [impCourseId, setImpCourseId] = useState("");
   const [impTitle, setImpTitle] = useState("");
   const [impKind, setImpKind] = useState<ImpromptuKind>("class");
@@ -99,7 +103,10 @@ export function QuickUpdatePanel({
   const [impStart, setImpStart] = useState("16:00");
   const [impEnd, setImpEnd] = useState("18:00");
   const [impVenueId, setImpVenueId] = useState("");
+  const [impCustomVenue, setImpCustomVenue] = useState("");
   const [impNote, setImpNote] = useState("");
+  const [impNotifyEdit, setImpNotifyEdit] = useState(false);
+  const [overrideSendPush, setOverrideSendPush] = useState(true);
 
   const sessions = useMemo(
     () =>
@@ -156,12 +163,17 @@ export function QuickUpdatePanel({
       }
       setEditor(null);
       setImpromptuOpen(false);
-      onPublished({
-        pushSentCount: json.pushSentCount ?? 0,
-        pushWarning: json.pushWarning,
-        whatsappText: json.whatsappText ?? "",
-      });
-      toast.success("Update published live!");
+      setEditingImpromptuId(null);
+      if (json.silentEdit) {
+        toast.success("Class details updated!");
+      } else {
+        onPublished({
+          pushSentCount: json.pushSentCount ?? 0,
+          pushWarning: json.pushWarning,
+          whatsappText: json.whatsappText ?? "",
+        });
+        toast.success("Update published live!");
+      }
     } catch (err) {
       const msg = getFriendlyErrorMessage(err, "Failed to publish update.");
       setErrorMsg(msg);
@@ -196,14 +208,47 @@ export function QuickUpdatePanel({
     action: "virtual_link" | "venue_changed" | "cancelled" | "delayed"
   ) => {
     setEditor({ session, action });
-    setNewVenueId(session.venue?.id || venues[0]?.id || "__custom__");
-    setCustomVenueName("");
+    setNewVenueId(
+      session.customVenueName
+        ? "__custom__"
+        : session.venue?.id || venues[0]?.id || "__custom__"
+    );
+    setCustomVenueName(session.customVenueName || "");
     setPlatform(session.platform || "zoom");
     setMeetingUrl(session.meetingUrl || "");
     setMeetingCode(session.meetingCode || "");
     setNewStartTime(session.startTime);
     setNewEndTime(session.endTime);
-    setReason("");
+    setReason(session.reason || "");
+    setOverrideSendPush(sendPush);
+  };
+
+  const openEditImpromptu = (session: MergedClassSession) => {
+    if (!session.impromptuId) return;
+    setEditingImpromptuId(session.impromptuId);
+    setImpDate(session.date);
+    setImpCourseId(session.courseId);
+    setImpTitle(session.impromptuTitle || "");
+    setImpKind(
+      session.sessionType === "test" || session.sessionType === "tutorial"
+        ? session.sessionType
+        : "class"
+    );
+    setImpMode(session.deliveryMode);
+    setImpPlatform(session.platform || "zoom");
+    setImpUrl(session.meetingUrl || "");
+    setImpCode(session.meetingCode || "");
+    setImpStart(session.startTime);
+    setImpEnd(session.endTime);
+    setImpVenueId(
+      session.customVenueName
+        ? "__custom__"
+        : session.venue?.id || venues[0]?.id || "__custom__"
+    );
+    setImpCustomVenue(session.customVenueName || "");
+    setImpNote(session.reason || "");
+    setImpNotifyEdit(false);
+    setImpromptuOpen(true);
   };
 
   const shiftTime = (mins: number) => {
@@ -236,14 +281,21 @@ export function QuickUpdatePanel({
           <button
             type="button"
             onClick={() => {
+              setEditingImpromptuId(null);
+              setImpDate(selectedDate);
               setImpCourseId(courses[0]?.id || "");
-              setImpVenueId(venues[0]?.id || "");
+              setImpVenueId(venues[0]?.id || "__custom__");
+              setImpCustomVenue("");
               setImpMode("virtual");
               setImpPlatform("zoom");
+              setImpKind("class");
+              setImpStart("16:00");
+              setImpEnd("18:00");
               setImpUrl("");
               setImpCode("");
               setImpTitle("");
               setImpNote("");
+              setImpNotifyEdit(sendPush);
               setImpromptuOpen(true);
             }}
             disabled={courses.length === 0}
@@ -303,23 +355,33 @@ export function QuickUpdatePanel({
                 </div>
 
                 {s.source === "impromptu" && s.impromptuId ? (
-                  <button
-                    type="button"
-                    disabled={busyKey === `del_${s.impromptuId}`}
-                    onClick={() => handleDeleteImpromptu(s.impromptuId!)}
-                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition ${
-                      confirmRemoveId === s.impromptuId
-                        ? "border-rose-600 bg-rose-600 text-white"
-                        : "border-rose-200 text-rose-700 hover:bg-rose-50 dark:border-rose-500/40 dark:text-rose-400 dark:hover:bg-rose-500/15"
-                    }`}
-                  >
-                    {busyKey === `del_${s.impromptuId}` ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Trash2 className="h-3.5 w-3.5" />
-                    )}
-                    {confirmRemoveId === s.impromptuId ? "Confirm?" : "Remove"}
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => openEditImpromptu(s)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                    >
+                      <Pencil className="h-3.5 w-3.5 text-amber-500" />
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyKey === `del_${s.impromptuId}`}
+                      onClick={() => handleDeleteImpromptu(s.impromptuId!)}
+                      className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition ${
+                        confirmRemoveId === s.impromptuId
+                          ? "border-rose-600 bg-rose-600 text-white"
+                          : "border-rose-200 text-rose-700 hover:bg-rose-50 dark:border-rose-500/40 dark:text-rose-400 dark:hover:bg-rose-500/15"
+                      }`}
+                    >
+                      {busyKey === `del_${s.impromptuId}` ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Trash2 className="h-3.5 w-3.5" />
+                      )}
+                      {confirmRemoveId === s.impromptuId ? "Confirm?" : "Remove"}
+                    </button>
+                  </div>
                 ) : null}
               </div>
 
@@ -387,26 +449,41 @@ export function QuickUpdatePanel({
                   </button>
 
                   {s.status !== "normal" ? (
-                    <button
-                      type="button"
-                      disabled={busyKey === `${s.slotId}_revert`}
-                      onClick={() =>
-                        callPublish(
-                          {
-                            mode: "override",
-                            date: selectedDate,
-                            slotId: s.slotId,
-                            status: "normal",
-                            sendPush,
-                          },
-                          `${s.slotId}_revert`
-                        )
-                      }
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" />
-                      Revert
-                    </button>
+                    <>
+                      {(s.status === "virtual_link" ||
+                        s.status === "venue_changed" ||
+                        s.status === "delayed" ||
+                        s.status === "cancelled") ? (
+                        <button
+                          type="button"
+                          onClick={() => openEditor(s, s.status as "virtual_link" | "venue_changed" | "delayed" | "cancelled")}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                        >
+                          <Pencil className="h-3.5 w-3.5 text-amber-500" />
+                          Edit Update
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        disabled={busyKey === `${s.slotId}_revert`}
+                        onClick={() =>
+                          callPublish(
+                            {
+                              mode: "override",
+                              date: selectedDate,
+                              slotId: s.slotId,
+                              status: "normal",
+                              sendPush,
+                            },
+                            `${s.slotId}_revert`
+                          )
+                        }
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        Revert
+                      </button>
+                    </>
                   ) : null}
                 </div>
               ) : null}
@@ -416,15 +493,16 @@ export function QuickUpdatePanel({
       )}
 
       {/* Action Editor Modal */}
-      {editor ? (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-xs sm:items-center sm:p-4"
-          onClick={() => setEditor(null)}
-        >
-          <div
-            className="w-full max-w-md rounded-t-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-700 dark:bg-slate-900 sm:rounded-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
+      {editor && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              className="animate-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+              onClick={() => setEditor(null)}
+            >
+              <div
+                className="animate-modal-enter max-h-[88vh] w-full max-w-md overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+                onClick={(e) => e.stopPropagation()}
+              >
             <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
               {editor.action === "virtual_link" &&
                 `Post Virtual Class Link — ${editor.session.courseCode}`}
@@ -558,6 +636,15 @@ export function QuickUpdatePanel({
               />
             </div>
 
+            <div className="mt-3">
+              <Toggle
+                size="sm"
+                checked={overrideSendPush}
+                onChange={setOverrideSendPush}
+                label="Send Push Alert to Class"
+              />
+            </div>
+
             <div className="mt-4 flex gap-2">
               <button
                 type="button"
@@ -604,7 +691,7 @@ export function QuickUpdatePanel({
                         editor.action === "delayed" ? newStartTime : undefined,
                       newEndTime: editor.action === "delayed" ? newEndTime : undefined,
                       reason: reason || undefined,
-                      sendPush,
+                      sendPush: overrideSendPush,
                     },
                     "modal_submit"
                   )
@@ -614,29 +701,41 @@ export function QuickUpdatePanel({
                 {busyKey === "modal_submit" ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : null}
-                {busyKey === "modal_submit" ? "Broadcasting..." : "Publish Alert"}
+                {busyKey === "modal_submit"
+                  ? "Saving..."
+                  : overrideSendPush
+                  ? "Publish Alert"
+                  : "Save Update"}
               </button>
             </div>
           </div>
-        </div>
-      ) : null}
+        </div>,
+            document.body
+          )
+        : null}
 
-      {/* Add Impromptu Virtual / Physical Class Modal */}
-      {impromptuOpen ? (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-xs sm:items-center sm:p-4"
-          onClick={() => setImpromptuOpen(false)}
-        >
-          <div
-            className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-700 dark:bg-slate-900 sm:rounded-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center gap-2">
-              <AlertCircle className="h-5 w-5 text-sky-500" />
-              <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
-                Post Virtual or Impromptu Class
-              </h3>
-            </div>
+      {/* Add / Edit Impromptu Virtual or Physical Class Modal */}
+      {impromptuOpen && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              className="animate-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+              onClick={() => {
+                setImpromptuOpen(false);
+                setEditingImpromptuId(null);
+              }}
+            >
+              <div
+                className="animate-modal-enter max-h-[88vh] w-full max-w-md overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-center gap-2">
+                  <AlertCircle className="h-5 w-5 text-sky-500" />
+                  <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+                    {editingImpromptuId
+                      ? "Edit Posted Class / Link"
+                      : "Post Virtual or Impromptu Class"}
+                  </h3>
+                </div>
 
             <div className="mt-3 grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1 dark:bg-slate-950">
               <button
@@ -664,6 +763,15 @@ export function QuickUpdatePanel({
             </div>
 
             <div className="mt-4 space-y-3">
+              {editingImpromptuId ? (
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-300">
+                    Date
+                  </label>
+                  <CustomDatePicker value={impDate} onChange={setImpDate} />
+                </div>
+              ) : null}
+
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-300">
@@ -757,19 +865,31 @@ export function QuickUpdatePanel({
                   </div>
                 </>
               ) : (
-                <div>
-                  <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-300">
-                    Venue
-                  </label>
-                  <CustomSelect
-                    value={impVenueId}
-                    onChange={setImpVenueId}
-                    options={venues.map((v) => ({
-                      value: v.id,
-                      label: v.shortCode,
-                      sublabel: v.name,
-                    }))}
-                  />
+                <div className="space-y-2.5">
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-300">
+                      Venue
+                    </label>
+                    <CustomSelect
+                      value={impVenueId}
+                      onChange={setImpVenueId}
+                      options={venueOptionsWithCustom}
+                    />
+                  </div>
+                  {impVenueId === "__custom__" ? (
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                        Custom Venue Name
+                      </label>
+                      <input
+                        type="text"
+                        value={impCustomVenue}
+                        onChange={(e) => setImpCustomVenue(e.target.value)}
+                        placeholder="e.g. Computer Science Lab 1"
+                        className={INPUT_CLS}
+                      />
+                    </div>
+                  ) : null}
                 </div>
               )}
 
@@ -785,12 +905,30 @@ export function QuickUpdatePanel({
                   className={INPUT_CLS}
                 />
               </div>
+
+              <div className="pt-1">
+                <Toggle
+                  size="sm"
+                  checked={editingImpromptuId ? impNotifyEdit : sendPush}
+                  onChange={(v) =>
+                    editingImpromptuId ? setImpNotifyEdit(v) : setSendPush(v)
+                  }
+                  label={
+                    editingImpromptuId
+                      ? "Notify class with a new push alert"
+                      : "Send Push Alert to Class"
+                  }
+                />
+              </div>
             </div>
 
             <div className="mt-4 flex gap-2">
               <button
                 type="button"
-                onClick={() => setImpromptuOpen(false)}
+                onClick={() => {
+                  setImpromptuOpen(false);
+                  setEditingImpromptuId(null);
+                }}
                 className="flex-1 rounded-xl border border-slate-300 py-2.5 text-xs font-bold text-slate-700 dark:border-slate-700 dark:text-slate-300"
               >
                 Cancel
@@ -802,7 +940,8 @@ export function QuickUpdatePanel({
                   callPublish(
                     {
                       mode: "impromptu",
-                      date: selectedDate,
+                      ...(editingImpromptuId ? { impromptuId: editingImpromptuId } : {}),
+                      date: editingImpromptuId ? impDate : selectedDate,
                       courseId: impCourseId,
                       title: impTitle.trim(),
                       kind: impKind,
@@ -816,9 +955,16 @@ export function QuickUpdatePanel({
                         impMode === "virtual" && impCode.trim()
                           ? impCode.trim()
                           : undefined,
-                      venueId: impMode === "physical" ? impVenueId : undefined,
+                      venueId:
+                        impMode === "physical" && impVenueId !== "__custom__"
+                          ? impVenueId
+                          : undefined,
+                      customVenueName:
+                        impMode === "physical" && impVenueId === "__custom__"
+                          ? impCustomVenue.trim() || undefined
+                          : undefined,
                       note: impNote || undefined,
-                      sendPush,
+                      sendPush: editingImpromptuId ? impNotifyEdit : sendPush,
                     },
                     "impromptu_submit"
                   )
@@ -828,12 +974,18 @@ export function QuickUpdatePanel({
                 {busyKey === "impromptu_submit" ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : null}
-                {busyKey === "impromptu_submit" ? "Publishing..." : "Publish Session"}
+                {busyKey === "impromptu_submit"
+                  ? "Saving..."
+                  : editingImpromptuId
+                  ? "Save Changes"
+                  : "Publish Session"}
               </button>
             </div>
           </div>
-        </div>
-      ) : null}
+        </div>,
+            document.body
+          )
+        : null}
     </div>
   );
 }

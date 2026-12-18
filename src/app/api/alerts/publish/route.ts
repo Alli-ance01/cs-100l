@@ -68,6 +68,7 @@ const PublishSchema = z.discriminatedUnion("mode", [
   }),
   z.object({
     mode: z.literal("impromptu"),
+    impromptuId: z.string().min(1).optional(),
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     courseId: z.string().min(1),
     title: z.string().min(2).max(120),
@@ -136,6 +137,7 @@ export async function POST(req: Request) {
     const nowISO = new Date().toISOString();
     const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "").trim();
 
+    let isSilentEdit = false;
     let alertScope: AlertScope = "course";
     let alertCohortId = repCohortId;
     let alertFacultyId = repCohortObj?.facultyId || rep.facultyId || DEFAULT_FACULTY_ID;
@@ -319,7 +321,7 @@ export async function POST(req: Request) {
       linkUrl = meetingUrl;
       linkLabel = meetingUrl ? `Join ${getPlatformLabel(platform)}` : "";
 
-      await db.collection("impromptuSessions").add({
+      const sessionPayload = {
         date: dateISO,
         courseId: data.courseId,
         title: impromptuTitle,
@@ -327,9 +329,9 @@ export async function POST(req: Request) {
         startTime,
         endTime,
         deliveryMode: isVirtual ? "virtual" : "physical",
-        platform: platform || null,
-        meetingUrl: meetingUrl || null,
-        meetingCode: meetingCode || null,
+        platform: isVirtual ? platform || null : null,
+        meetingUrl: isVirtual ? meetingUrl || null : null,
+        meetingCode: isVirtual ? meetingCode || null : null,
         venueId: isVirtual ? null : data.venueId || null,
         customVenueName: isVirtual ? null : data.customVenueName?.trim() || null,
         note: reason || null,
@@ -338,10 +340,30 @@ export async function POST(req: Request) {
         updatedByRole: rep.role,
         updatedByCohortLabel: repCohortBadge,
         updatedAt: nowISO,
-      });
+      };
+
+      const isEditingImpromptu = Boolean(data.impromptuId);
+      if (data.impromptuId) {
+        const existingRef = db.collection("impromptuSessions").doc(data.impromptuId);
+        const existingSnap = await existingRef.get();
+        if (!existingSnap.exists) {
+          return NextResponse.json(
+            { error: "Posted class session no longer exists." },
+            { status: 404 }
+          );
+        }
+        await existingRef.set(sessionPayload, { merge: true });
+        if (!data.sendPush) {
+          isSilentEdit = true;
+        }
+      } else {
+        await db.collection("impromptuSessions").add(sessionPayload);
+      }
 
       alertType = "impromptu";
-      headline = `${isVirtual ? "Virtual" : "Impromptu"} ${data.kind.toUpperCase()}: ${courseCode} — ${impromptuTitle}`;
+      headline = `${isEditingImpromptu ? "Updated " : ""}${
+        isVirtual ? "Virtual" : "Impromptu"
+      } ${data.kind.toUpperCase()}: ${courseCode} — ${impromptuTitle}`;
       details = `${startTime}–${endTime} · ${venueName}${meetingCode ? ` (${meetingCode})` : ""}${
         reason ? ` · ${reason}` : ""
       }`;
@@ -491,6 +513,15 @@ export async function POST(req: Request) {
           }
         }
       }
+    }
+
+    if (isSilentEdit) {
+      return NextResponse.json({
+        ok: true,
+        silentEdit: true,
+        pushSentCount: 0,
+        whatsappText,
+      });
     }
 
     const alertData: Omit<AlertItem, "id"> = {
