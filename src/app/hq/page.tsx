@@ -10,6 +10,7 @@ import {
   BarChart3,
   BellRing,
   Building2,
+  Contact,
   Download,
   Eye,
   GraduationCap,
@@ -19,6 +20,10 @@ import {
   Loader2,
   Lock,
   LogOut,
+  Mail,
+  MessageCircle,
+  Pencil,
+  Phone,
   Plus,
   RefreshCw,
   Save,
@@ -30,6 +35,7 @@ import {
   Trash2,
   UserPlus,
   Users,
+  X,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -51,6 +57,7 @@ import type {
   Department,
   Faculty,
   PlatformConfig,
+  RepContact,
   RepProfile,
   RepRole,
 } from "@/lib/types";
@@ -80,6 +87,7 @@ interface HqPayload {
   departments: Department[];
   cohorts: Cohort[];
   reps: RepProfile[];
+  repContacts?: RepContact[];
   stats: {
     totalSubscribers: number;
     totalCourses: number;
@@ -152,6 +160,51 @@ export default function FounderHqPage() {
   const [repPassword, setRepPassword] = useState("");
   const [repTitle, setRepTitle] = useState("");
   const [confirmDeleteRepUid, setConfirmDeleteRepUid] = useState<string | null>(null);
+
+  // Public Rep Contact Card form
+  const [editingContactId, setEditingContactId] = useState<string | null>(null);
+  const [contactCohortId, setContactCohortId] = useState("computing-csc-100");
+  const [contactName, setContactName] = useState("");
+  const [contactRoleTitle, setContactRoleTitle] = useState("Course Rep");
+  const [contactPhone, setContactPhone] = useState("");
+  const [contactEmail, setContactEmail] = useState("");
+  const [contactNote, setContactNote] = useState("");
+  const [contactEnabled, setContactEnabled] = useState(true);
+  const [confirmDeleteContactId, setConfirmDeleteContactId] = useState<string | null>(null);
+
+  const resetContactForm = () => {
+    setEditingContactId(null);
+    setContactName("");
+    setContactRoleTitle("Course Rep");
+    setContactPhone("");
+    setContactEmail("");
+    setContactNote("");
+    setContactEnabled(true);
+  };
+
+  const startEditContact = (c: RepContact) => {
+    setEditingContactId(c.id);
+    setContactCohortId(c.cohortId);
+    setContactName(c.name);
+    setContactRoleTitle(c.roleTitle);
+    setContactPhone(c.phone || "");
+    setContactEmail(c.email || "");
+    setContactNote(c.note || "");
+    setContactEnabled(c.enabled);
+  };
+
+  const quickFillContactFromRep = (r: RepProfile) => {
+    setEditingContactId(null);
+    setContactCohortId(r.cohortId || "computing-csc-100");
+    setContactName(r.name);
+    setContactRoleTitle(
+      r.title || (r.role === "lead_rep" ? "Course Rep" : "Assistant Course Rep")
+    );
+    setContactPhone(r.phone || "");
+    setContactEmail(r.email || "");
+    setContactNote(r.bio || "");
+    setContactEnabled(true);
+  };
 
   const loadHq = useCallback(async (user: User) => {
     setLoadingHq(true);
@@ -296,6 +349,11 @@ export default function FounderHqPage() {
         label: c.shortLabel,
         sublabel: `${c.label}${c.enabled ? "" : " (Hidden)"}`,
       })),
+    [hqData]
+  );
+
+  const cohortShortLabelMap = useMemo(
+    () => new Map((hqData?.cohorts || []).map((c) => [c.id, c.shortLabel])),
     [hqData]
   );
 
@@ -624,6 +682,52 @@ export default function FounderHqPage() {
                         val
                           ? "Department Lead Reps can now edit shared setup."
                           : "Master shared curriculum setup locked to Super Admin."
+                      )
+                    }
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4 dark:border-white/[0.06]">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                        Show Rep Contact Card to Students
+                      </h3>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          hqData.config.showRepContacts
+                            ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300"
+                            : "bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300"
+                        }`}
+                      >
+                        {hqData.config.showRepContacts
+                          ? `LIVE (${(hqData.repContacts || []).filter((c) => c.enabled).length} active)`
+                          : "OFF"}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                      Shows your curated Course Rep WhatsApp, Call &amp; Email contact card on
+                      OpenDesk and Notices. Add or edit contacts in the{" "}
+                      <button
+                        type="button"
+                        onClick={() => setTab("reps")}
+                        className="font-semibold text-amber-600 underline-offset-2 hover:underline dark:text-amber-400"
+                      >
+                        Dept Reps
+                      </button>{" "}
+                      tab.
+                    </p>
+                  </div>
+                  <Toggle
+                    checked={Boolean(hqData.config.showRepContacts)}
+                    disabled={busyKey === "cfg_contacts"}
+                    onChange={(val) =>
+                      void sendHqAction(
+                        "cfg_contacts",
+                        { action: "update_config", showRepContacts: val },
+                        val
+                          ? "Course Rep Contact Card is now visible to students."
+                          : "Course Rep Contact Card hidden from students."
                       )
                     }
                   />
@@ -1245,9 +1349,310 @@ export default function FounderHqPage() {
             </div>
           ) : null}
 
-          {/* TAB 3: CROSS-DEPARTMENT REPS */}
+          {/* TAB 4: CROSS-DEPARTMENT REPS & PUBLIC CONTACT CARDS */}
           {tab === "reps" ? (
             <div className="animate-page-enter space-y-4">
+              {/* Public Rep Contact Cards Manager */}
+              <div className="cs-surface space-y-4 rounded-2xl p-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <Contact className="h-4 w-4 text-amber-500" />
+                      <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                        Public Rep Contact Cards
+                      </h2>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          hqData.config.showRepContacts
+                            ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300"
+                            : "bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300"
+                        }`}
+                      >
+                        {hqData.config.showRepContacts ? "VISIBLE" : "HIDDEN"}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                      Students only see enabled contacts for their active department on OpenDesk
+                      &amp; Notices when the master switch is ON. Private rep login emails are
+                      never exposed unless you add them here.
+                    </p>
+                  </div>
+                  <Toggle
+                    size="sm"
+                    checked={Boolean(hqData.config.showRepContacts)}
+                    label={hqData.config.showRepContacts ? "Card ON" : "Card OFF"}
+                    disabled={busyKey === "cfg_contacts"}
+                    onChange={(val) =>
+                      void sendHqAction(
+                        "cfg_contacts",
+                        { action: "update_config", showRepContacts: val },
+                        val
+                          ? "Course Rep Contact Card turned ON for students."
+                          : "Course Rep Contact Card turned OFF."
+                      )
+                    }
+                  />
+                </div>
+
+                {/* Quick-fill from registered reps */}
+                {hqData.reps.length > 0 && !editingContactId ? (
+                  <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-slate-50/80 px-3 py-2 dark:bg-white/[0.03]">
+                    <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                      Quick-fill from rep:
+                    </span>
+                    {hqData.reps.map((r) => (
+                      <button
+                        key={r.uid}
+                        type="button"
+                        onClick={() => quickFillContactFromRep(r)}
+                        className="rounded-lg border border-slate-200/80 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 transition hover:border-amber-400/60 hover:text-amber-700 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-200 dark:hover:text-amber-300"
+                      >
+                        {r.name}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+
+                {/* Add / Edit Rep Contact Form */}
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!contactPhone.trim() && !contactEmail.trim()) {
+                      toast.error("Add at least a WhatsApp/phone number or an email address.");
+                      return;
+                    }
+                    const ok = await sendHqAction(
+                      "save_contact",
+                      {
+                        action: "upsert_rep_contact",
+                        ...(editingContactId ? { id: editingContactId } : {}),
+                        cohortId: contactCohortId,
+                        name: contactName,
+                        roleTitle: contactRoleTitle,
+                        phone: contactPhone.trim() || undefined,
+                        email: contactEmail.trim() || "",
+                        note: contactNote.trim() || undefined,
+                        enabled: contactEnabled,
+                      },
+                      editingContactId
+                        ? "Rep contact card updated!"
+                        : "Rep contact card added!"
+                    );
+                    if (ok) resetContactForm();
+                  }}
+                  className="space-y-3 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5 dark:border-white/[0.08] dark:bg-white/[0.02]"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                      {editingContactId ? "Edit Rep Contact" : "Add Public Rep Contact"}
+                    </span>
+                    {editingContactId ? (
+                      <button
+                        type="button"
+                        onClick={resetContactForm}
+                        className="inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-semibold text-slate-500 hover:bg-slate-200/60 dark:text-slate-400 dark:hover:bg-white/10"
+                      >
+                        <X className="h-3 w-3" />
+                        Cancel edit
+                      </button>
+                    ) : null}
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <input
+                      type="text"
+                      required
+                      value={contactName}
+                      onChange={(e) => setContactName(e.target.value)}
+                      placeholder="Display name (e.g. Timileyin)"
+                      className={INPUT_CLS}
+                    />
+                    <input
+                      type="text"
+                      required
+                      value={contactRoleTitle}
+                      onChange={(e) => setContactRoleTitle(e.target.value)}
+                      placeholder="Role label (e.g. Course Rep, Assistant Rep)"
+                      className={INPUT_CLS}
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                    <CustomSelect
+                      value={contactCohortId}
+                      onChange={setContactCohortId}
+                      options={cohortOptions}
+                      placeholder="Department Cohort"
+                    />
+                    <input
+                      type="tel"
+                      value={contactPhone}
+                      onChange={(e) => setContactPhone(e.target.value)}
+                      placeholder="WhatsApp / Phone (e.g. 08012345678)"
+                      className={INPUT_CLS}
+                    />
+                    <input
+                      type="email"
+                      value={contactEmail}
+                      onChange={(e) => setContactEmail(e.target.value)}
+                      placeholder="Public Email (optional)"
+                      className={INPUT_CLS}
+                    />
+                  </div>
+
+                  <input
+                    type="text"
+                    maxLength={140}
+                    value={contactNote}
+                    onChange={(e) => setContactNote(e.target.value)}
+                    placeholder="Short note (optional, e.g. Reach out for timetable or course registration help)"
+                    className={INPUT_CLS}
+                  />
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <Toggle
+                      size="sm"
+                      checked={contactEnabled}
+                      onChange={setContactEnabled}
+                      label={contactEnabled ? "Enabled on card" : "Saved as hidden"}
+                    />
+                    <button
+                      type="submit"
+                      disabled={busyKey === "save_contact"}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white transition hover:bg-slate-800 disabled:opacity-50 dark:bg-amber-400 dark:text-slate-950"
+                    >
+                      {busyKey === "save_contact" ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : editingContactId ? (
+                        <Save className="h-3.5 w-3.5" />
+                      ) : (
+                        <Plus className="h-3.5 w-3.5" />
+                      )}
+                      {editingContactId ? "Save Changes" : "Add Contact"}
+                    </button>
+                  </div>
+                </form>
+
+                {/* Saved Rep Contacts List */}
+                {(hqData.repContacts || []).length === 0 ? (
+                  <p className="rounded-xl border border-dashed border-slate-200 px-4 py-4 text-center text-xs text-slate-500 dark:border-white/10 dark:text-slate-400">
+                    No public rep contacts added yet. Add yourself or an assistant above, then
+                    flip the card switch ON when ready.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-slate-100 rounded-xl border border-slate-200/80 dark:divide-white/[0.06] dark:border-white/[0.08]">
+                    {(hqData.repContacts || []).map((contact) => (
+                      <div
+                        key={contact.id}
+                        className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-3"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-sm font-bold text-slate-900 dark:text-white">
+                              {contact.name}
+                            </span>
+                            <span className="rounded bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-400 dark:bg-amber-400/15 dark:text-amber-300">
+                              {cohortShortLabelMap.get(contact.cohortId) || contact.cohortId}
+                            </span>
+                            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-white/10 dark:text-slate-300">
+                              {contact.roleTitle}
+                            </span>
+                          </div>
+                          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11.5px] text-slate-500 dark:text-slate-400">
+                            {contact.phone ? (
+                              <span className="inline-flex items-center gap-1">
+                                <MessageCircle className="h-3 w-3 text-emerald-500" />
+                                <Phone className="h-3 w-3" />
+                                {contact.phone}
+                              </span>
+                            ) : null}
+                            {contact.email ? (
+                              <span className="inline-flex items-center gap-1">
+                                <Mail className="h-3 w-3" />
+                                {contact.email}
+                              </span>
+                            ) : null}
+                          </div>
+                          {contact.note ? (
+                            <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">
+                              {contact.note}
+                            </p>
+                          ) : null}
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-2">
+                          <Toggle
+                            size="sm"
+                            checked={contact.enabled}
+                            label={contact.enabled ? "ON" : "Hidden"}
+                            disabled={busyKey === `contact_tog_${contact.id}`}
+                            onChange={(val) =>
+                              void sendHqAction(
+                                `contact_tog_${contact.id}`,
+                                {
+                                  action: "upsert_rep_contact",
+                                  id: contact.id,
+                                  cohortId: contact.cohortId,
+                                  name: contact.name,
+                                  roleTitle: contact.roleTitle,
+                                  phone: contact.phone,
+                                  email: contact.email || "",
+                                  note: contact.note,
+                                  enabled: val,
+                                  order: contact.order,
+                                },
+                                val
+                                  ? `${contact.name} enabled on contact card.`
+                                  : `${contact.name} hidden from contact card.`
+                              )
+                            }
+                          />
+                          <button
+                            type="button"
+                            onClick={() => startEditContact(contact)}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 text-slate-600 transition hover:bg-slate-100 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/[0.06]"
+                            title={`Edit ${contact.name}`}
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (confirmDeleteContactId !== contact.id) {
+                                setConfirmDeleteContactId(contact.id);
+                                setTimeout(
+                                  () =>
+                                    setConfirmDeleteContactId((c) =>
+                                      c === contact.id ? null : c
+                                    ),
+                                  3500
+                                );
+                                return;
+                              }
+                              setConfirmDeleteContactId(null);
+                              if (editingContactId === contact.id) resetContactForm();
+                              void sendHqAction(
+                                `contact_del_${contact.id}`,
+                                { action: "delete_rep_contact", id: contact.id },
+                                `Removed ${contact.name} from contact card.`
+                              );
+                            }}
+                            className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition ${
+                              confirmDeleteContactId === contact.id
+                                ? "bg-rose-600 text-white"
+                                : "border border-slate-200 text-slate-500 hover:text-rose-600 dark:border-white/10 dark:text-slate-400"
+                            }`}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            {confirmDeleteContactId === contact.id ? "Confirm" : ""}
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               <form
                 onSubmit={async (e) => {
                   e.preventDefault();

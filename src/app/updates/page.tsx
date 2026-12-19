@@ -4,7 +4,9 @@ import { Bell, ExternalLink, Pin, Share2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { FirebaseSetupBanner } from "@/components/FirebaseSetupBanner";
+import { RepContactsCard } from "@/components/RepContactsCard";
 import { SkeletonList } from "@/components/ui/SkeletonList";
+import { usePersonalTasks } from "@/hooks/usePersonalTasks";
 import { useTimetableData } from "@/hooks/useTimetableData";
 import { useUnreadAlerts } from "@/hooks/useUnreadAlerts";
 import { formatRelativeTime, getTaskDueState } from "@/lib/time";
@@ -15,6 +17,7 @@ type FilterKind = "all" | "general" | "virtual_venue" | "task" | "cancelled";
 
 export default function UpdatesPage() {
   const data = useTimetableData();
+  const { doneSet, openPersonalCount } = usePersonalTasks();
   const { unreadCount, markAllSeen } = useUnreadAlerts(data.alerts);
   const [filter, setFilter] = useState<FilterKind>("all");
 
@@ -25,8 +28,11 @@ export default function UpdatesPage() {
   }, [data.alerts.length, markAllSeen]);
 
   const upcomingTaskCount = useMemo(
-    () => data.tasks.filter((t) => !getTaskDueState(t.dueDate, t.dueTime).overdue).length,
-    [data.tasks]
+    () =>
+      data.tasks.filter(
+        (t) => !doneSet.has(t.id) && !getTaskDueState(t.dueDate, t.dueTime).overdue
+      ).length + openPersonalCount,
+    [data.tasks, doneSet, openPersonalCount]
   );
 
   const pinnedAlerts = useMemo(
@@ -201,6 +207,8 @@ export default function UpdatesPage() {
             alerts.
           </p>
         </div>
+
+        <RepContactsCard />
 
         <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1">
           {(

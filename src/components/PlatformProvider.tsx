@@ -22,7 +22,13 @@ import {
   isMultiDepartmentActive,
 } from "@/lib/platform";
 import { detectDevicePushStatus, PUSH_UPDATED_EVENT } from "@/lib/push-client";
-import type { Cohort, Department, Faculty, PlatformConfig } from "@/lib/types";
+import type {
+  Cohort,
+  Department,
+  Faculty,
+  PlatformConfig,
+  RepContact,
+} from "@/lib/types";
 
 const SELECTED_COHORT_KEY = "csdesk_cohort_v1";
 const PREVIEW_COHORT_KEY = "csdesk_preview_cohort_v1";
@@ -37,6 +43,9 @@ interface PlatformContextValue {
   activeCohort: Cohort;
   activeDepartment: Department;
   activeFaculty: Faculty;
+  repContacts: RepContact[];
+  activeRepContacts: RepContact[];
+  showRepContacts: boolean;
   isPreviewMode: boolean;
   previewCohortId: string | null;
   setSelectedCohortId: (cohortId: string) => void;
@@ -51,6 +60,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
   const [faculties, setFaculties] = useState<Faculty[]>(DEFAULT_FACULTIES);
   const [departments, setDepartments] = useState<Department[]>(DEFAULT_DEPARTMENTS);
   const [cohorts, setCohorts] = useState<Cohort[]>(DEFAULT_COHORTS);
+  const [repContacts, setRepContacts] = useState<RepContact[]>([]);
 
   const [storedCohortId, setStoredCohortId] = useState<string>(() => {
     if (typeof window === "undefined") return DEFAULT_COHORT_ID;
@@ -134,11 +144,24 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       onErr
     );
 
+    const unsubContacts = onSnapshot(
+      collection(db, "repContacts"),
+      (snap) => {
+        setRepContacts(
+          snap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<RepContact, "id">) }))
+            .sort((a, b) => (a.order ?? 99) - (b.order ?? 99))
+        );
+      },
+      onErr
+    );
+
     return () => {
       unsubConfig();
       unsubFaculties();
       unsubDepartments();
       unsubCohorts();
+      unsubContacts();
     };
   }, []);
 
@@ -186,6 +209,16 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       DEFAULT_FACULTIES[0]!
     );
   }, [faculties, activeCohort]);
+
+  const activeRepContacts = useMemo(
+    () =>
+      repContacts.filter(
+        (c) => c.enabled && c.cohortId === activeCohort.id
+      ),
+    [repContacts, activeCohort.id]
+  );
+
+  const showRepContacts = Boolean(config.showRepContacts);
 
   const isPreviewMode = Boolean(previewCohortId && cohorts.some((c) => c.id === previewCohortId));
 
@@ -278,6 +311,9 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       activeCohort,
       activeDepartment,
       activeFaculty,
+      repContacts,
+      activeRepContacts,
+      showRepContacts,
       isPreviewMode,
       previewCohortId,
       setSelectedCohortId,
@@ -294,6 +330,9 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       activeCohort,
       activeDepartment,
       activeFaculty,
+      repContacts,
+      activeRepContacts,
+      showRepContacts,
       isPreviewMode,
       previewCohortId,
       setSelectedCohortId,
@@ -318,6 +357,9 @@ export function usePlatform(): PlatformContextValue {
       activeCohort: DEFAULT_COHORTS[0]!,
       activeDepartment: DEFAULT_DEPARTMENTS[0]!,
       activeFaculty: DEFAULT_FACULTIES[0]!,
+      repContacts: [],
+      activeRepContacts: [],
+      showRepContacts: false,
       isPreviewMode: false,
       previewCohortId: null,
       setSelectedCohortId: () => undefined,

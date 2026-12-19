@@ -11,6 +11,7 @@ import {
   doesOpenDeskBelongToCohort,
   getEligibleCohortIdsForCourse,
   isMultiDepartmentActive,
+  normalizeWhatsAppDigits,
   splitBrandWordmark,
 } from "../platform";
 import type { Cohort, Course, RepProfile } from "../types";
@@ -222,5 +223,13 @@ describe("multi-department platform registry & scoping", () => {
     expect(splitBrandWordmark("CSDesk")).toEqual({ prefix: "CS", accent: "Desk" });
     expect(splitBrandWordmark("CompDesk")).toEqual({ prefix: "Comp", accent: "Desk" });
     expect(splitBrandWordmark("UI Desk")).toEqual({ prefix: "UI ", accent: "Desk" });
+  });
+
+  it("normalizes Nigerian and international phone numbers for WhatsApp links", () => {
+    expect(normalizeWhatsAppDigits("0801 234 5678")).toBe("2348012345678");
+    expect(normalizeWhatsAppDigits("0909-111-2222")).toBe("2349091112222");
+    expect(normalizeWhatsAppDigits("+234 801 234 5678")).toBe("2348012345678");
+    expect(normalizeWhatsAppDigits("2348012345678")).toBe("2348012345678");
+    expect(normalizeWhatsAppDigits("   ")).toBe("");
   });
 });

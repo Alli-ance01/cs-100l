@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, Calendar, CheckSquare, ChevronRight, Pin } from "lucide-react";
+import { Bell, Calendar, Check, ChevronRight, Pin } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/AppShell";
@@ -9,10 +9,12 @@ import { CourseFilterSheet } from "@/components/CourseFilterSheet";
 import { FirebaseSetupBanner } from "@/components/FirebaseSetupBanner";
 import { NowNextCard } from "@/components/NowNextCard";
 import { PushAlertBar } from "@/components/PushAlertBar";
+import { useToast } from "@/components/ToastProvider";
 import { SkeletonList } from "@/components/ui/SkeletonList";
 import { VenueSheet } from "@/components/VenueSheet";
 import { WelcomeOnboardingModal } from "@/components/WelcomeOnboardingModal";
 import { useCourseFilter } from "@/hooks/useCourseFilter";
+import { usePersonalTasks } from "@/hooks/usePersonalTasks";
 import { useTimetableData } from "@/hooks/useTimetableData";
 import { useUnreadAlerts } from "@/hooks/useUnreadAlerts";
 import {
@@ -33,7 +35,9 @@ import type { Venue } from "@/lib/types";
 
 export default function HomePage() {
   const data = useTimetableData();
+  const toast = useToast();
   const { selectedCourseIds, updateFilter } = useCourseFilter();
+  const { doneSet, openPersonalCount, toggleClassTaskDone } = usePersonalTasks();
   const { unreadCount } = useUnreadAlerts(data.alerts);
 
   const [todayISO, setTodayISO] = useState(() => getLagosTodayISO());
@@ -154,14 +158,15 @@ export default function HomePage() {
     );
   }, [data.alerts, todayISO]);
 
-  // Upcoming non-overdue tasks for nav badge + urgent task reminder strip
+  // Upcoming non-overdue, non-completed tasks for nav badge + urgent task reminder strip
   const upcomingTasks = useMemo(() => {
     const allowed = selectedCourseIds ? new Set(selectedCourseIds) : null;
     return data.tasks.filter((t) => {
+      if (doneSet.has(t.id)) return false;
       if (allowed && !allowed.has(t.courseId)) return false;
       return !getTaskDueState(t.dueDate, t.dueTime).overdue;
     });
-  }, [data.tasks, selectedCourseIds]);
+  }, [data.tasks, selectedCourseIds, doneSet]);
 
   const urgentTask = useMemo(
     () =>
@@ -186,7 +191,7 @@ export default function HomePage() {
     <AppShell
       isOnline={data.isOnline}
       unreadAlertCount={unreadCount}
-      upcomingTaskCount={upcomingTasks.length}
+      upcomingTaskCount={upcomingTasks.length + openPersonalCount}
     >
       <div className="space-y-4">
         <NowNextCard
@@ -230,14 +235,20 @@ export default function HomePage() {
             ) : null}
 
             {urgentTask ? (
-              <Link
-                href="/tasks"
-                className="flex items-center justify-between gap-3 px-3.5 py-2.5 transition hover:bg-slate-50 dark:hover:bg-slate-800/60"
-              >
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-rose-500/15 text-rose-600 dark:text-rose-400">
-                    <CheckSquare className="h-3.5 w-3.5" />
-                  </span>
+              <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 transition hover:bg-slate-50 dark:hover:bg-slate-800/60">
+                <button
+                  type="button"
+                  onClick={() => {
+                    toggleClassTaskDone(urgentTask.id);
+                    toast.success(`Completed "${urgentTask.title}"!`);
+                  }}
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-rose-300/80 bg-rose-500/10 text-rose-600 transition hover:bg-emerald-600 hover:border-emerald-600 hover:text-white active:scale-95 dark:border-rose-500/35 dark:text-rose-400"
+                  title="Mark task done"
+                  aria-label={`Mark ${urgentTask.title} as done`}
+                >
+                  <Check className="h-3.5 w-3.5 stroke-[2.75]" />
+                </button>
+                <Link href="/tasks" className="flex min-w-0 flex-1 items-center justify-between gap-2">
                   <div className="min-w-0">
                     <div className="truncate text-xs font-extrabold text-slate-900 dark:text-white">
                       {urgentTask.courseCode}: {urgentTask.title}
@@ -247,9 +258,9 @@ export default function HomePage() {
                       to view tasks
                     </div>
                   </div>
-                </div>
-                <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
-              </Link>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+                </Link>
+              </div>
             ) : null}
           </div>
         ) : null}

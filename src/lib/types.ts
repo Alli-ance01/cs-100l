@@ -4,7 +4,21 @@ export interface PlatformConfig {
   brandTagline: string;
   defaultCohortId: string;
   allowSharedSetupEdits: boolean;
+  showRepContacts?: boolean;
   updatedAt?: string;
+}
+
+export interface RepContact {
+  id: string;
+  cohortId: string;
+  name: string;
+  roleTitle: string;
+  phone?: string;
+  email?: string;
+  note?: string;
+  enabled: boolean;
+  order: number;
+  createdAt?: string;
 }
 
 export interface Faculty {

@@ -17,9 +17,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { FirebaseSetupBanner } from "@/components/FirebaseSetupBanner";
 import { usePlatform } from "@/components/PlatformProvider";
+import { RepContactsCard } from "@/components/RepContactsCard";
 import { useToast } from "@/components/ToastProvider";
 import { SkeletonList } from "@/components/ui/SkeletonList";
 import { Toggle } from "@/components/ui/Toggle";
+import { usePersonalTasks } from "@/hooks/usePersonalTasks";
 import { useTimetableData } from "@/hooks/useTimetableData";
 import { useUnreadAlerts } from "@/hooks/useUnreadAlerts";
 import { getFriendlyErrorMessage } from "@/lib/errors";
@@ -85,6 +87,7 @@ interface PrivateSubmissionView {
 export default function OpenDeskPage() {
   const data = useTimetableData();
   const { activeCohort } = usePlatform();
+  const { doneSet, openPersonalCount } = usePersonalTasks();
   const toast = useToast();
   const { unreadCount } = useUnreadAlerts(data.alerts);
 
@@ -259,8 +262,11 @@ export default function OpenDeskPage() {
   };
 
   const upcomingTaskCount = useMemo(
-    () => data.tasks.filter((t) => !getTaskDueState(t.dueDate, t.dueTime).overdue).length,
-    [data.tasks]
+    () =>
+      data.tasks.filter(
+        (t) => !doneSet.has(t.id) && !getTaskDueState(t.dueDate, t.dueTime).overdue
+      ).length + openPersonalCount,
+    [data.tasks, doneSet, openPersonalCount]
   );
 
   const filteredBoard = useMemo(() => {
@@ -330,6 +336,8 @@ export default function OpenDeskPage() {
             ))}
           </div>
         </section>
+
+        <RepContactsCard />
 
         <div key={tab} className="animate-page-enter">
         {/* TAB 1: PUBLIC ANSWERED BOARD */}

@@ -22,6 +22,7 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
   brandTagline: "UI Computer Science · WAT",
   defaultCohortId: DEFAULT_COHORT_ID,
   allowSharedSetupEdits: false,
+  showRepContacts: false,
 };
 
 export const DEFAULT_FACULTIES: Faculty[] = [
@@ -325,6 +326,16 @@ export function canRepManageCourseSetup(
     return Boolean(config.allowSharedSetupEdits);
   }
   return true;
+}
+
+export function normalizeWhatsAppDigits(rawPhone: string): string {
+  const digits = rawPhone.replace(/\D/g, "");
+  if (!digits) return "";
+  // Auto-convert Nigerian 11-digit local mobile numbers (e.g. 080..., 090..., 070...) to 234...
+  if (digits.length === 11 && digits.startsWith("0")) {
+    return `234${digits.slice(1)}`;
+  }
+  return digits;
 }
 
 export function splitBrandWordmark(brandName: string): { prefix: string; accent: string } {

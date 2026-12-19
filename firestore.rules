@@ -66,6 +66,12 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Public department Rep contact cards (managed exclusively via /api/hq)
+    match /repContacts/{contactId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
     // Public read for timetable, venues, tasks, overrides, impromptu sessions, announcements, and published OpenDesk board
     match /courses/{courseId} {
       allow read: if true;

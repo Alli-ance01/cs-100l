@@ -20,6 +20,7 @@ import { CbtPortalCard } from "@/components/CbtPortalCard";
 import { FirebaseSetupBanner } from "@/components/FirebaseSetupBanner";
 import { ResourcePreviewModal } from "@/components/ResourcePreviewModal";
 import { SkeletonList } from "@/components/ui/SkeletonList";
+import { usePersonalTasks } from "@/hooks/usePersonalTasks";
 import { useTimetableData } from "@/hooks/useTimetableData";
 import { useUnreadAlerts } from "@/hooks/useUnreadAlerts";
 import { resolveResourceLink } from "@/lib/resource-links";
@@ -56,6 +57,7 @@ const CATEGORY_META: Record<ResourceCategory, { label: string; badge: string }> 
 
 export default function ResourcesPage() {
   const data = useTimetableData();
+  const { doneSet, openPersonalCount } = usePersonalTasks();
   const { unreadCount } = useUnreadAlerts(data.alerts);
 
   const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null);
@@ -73,8 +75,11 @@ export default function ResourcesPage() {
   }, []);
 
   const upcomingTaskCount = useMemo(
-    () => data.tasks.filter((t) => !getTaskDueState(t.dueDate, t.dueTime).overdue).length,
-    [data.tasks]
+    () =>
+      data.tasks.filter(
+        (t) => !doneSet.has(t.id) && !getTaskDueState(t.dueDate, t.dueTime).overdue
+      ).length + openPersonalCount,
+    [data.tasks, doneSet, openPersonalCount]
   );
 
   // Group counts per course

@@ -23,6 +23,7 @@ import type {
   OpenDeskSubmission,
   PlatformConfig,
   PushSubscriptionRecord,
+  RepContact,
   RepProfile,
 } from "@/lib/types";
 
@@ -36,6 +37,7 @@ const HqActionSchema = z.discriminatedUnion("action", [
     brandTagline: z.string().min(2).max(60).optional(),
     defaultCohortId: z.string().min(1).optional(),
     allowSharedSetupEdits: z.boolean().optional(),
+    showRepContacts: z.boolean().optional(),
   }),
   z.object({
     action: z.literal("upsert_faculty"),
@@ -88,6 +90,22 @@ const HqActionSchema = z.discriminatedUnion("action", [
     action: z.literal("delete_rep"),
     uid: z.string().min(1),
   }),
+  z.object({
+    action: z.literal("upsert_rep_contact"),
+    id: z.string().min(1).optional(),
+    cohortId: z.string().min(1),
+    name: z.string().min(2).max(80),
+    roleTitle: z.string().min(2).max(60),
+    phone: z.string().max(30).optional(),
+    email: z.union([z.string().email(), z.literal("")]).optional(),
+    note: z.string().max(140).optional(),
+    enabled: z.boolean(),
+    order: z.number().int().min(1).max(999).optional(),
+  }),
+  z.object({
+    action: z.literal("delete_rep_contact"),
+    id: z.string().min(1),
+  }),
 ]);
 
 async function ensureSeededRegistry(db: FirebaseFirestore.Firestore) {
@@ -128,7 +146,7 @@ export async function GET(req: Request) {
     const { rep, db } = await verifySuperAdminFromRequest(req);
     await ensureSeededRegistry(db);
 
-    const [registry, repsSnap, subsSnap, deskSnap, coursesSnap, telemetrySnap] =
+    const [registry, repsSnap, subsSnap, deskSnap, coursesSnap, telemetrySnap, contactsSnap] =
       await Promise.all([
         loadPlatformRegistry(db),
         db.collection("reps").orderBy("createdAt", "asc").get(),
@@ -136,7 +154,12 @@ export async function GET(req: Request) {
         db.collection("openDeskSubmissions").get(),
         db.collection("courses").get(),
         db.collection("deviceTelemetry").orderBy("lastSeenAt", "desc").limit(300).get(),
+        db.collection("repContacts").get(),
       ]);
+
+    const repContacts: RepContact[] = contactsSnap.docs
+      .map((d) => ({ id: d.id, ...(d.data() as Omit<RepContact, "id">) }))
+      .sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
 
     const reps: RepProfile[] = repsSnap.docs.map((d) => ({
       uid: d.id,
@@ -216,6 +239,7 @@ export async function GET(req: Request) {
       currentRep: rep,
       ...registry,
       reps,
+      repContacts,
       stats: {
         totalSubscribers: subsSnap.size,
         totalCourses: coursesSnap.size,
@@ -269,6 +293,9 @@ export async function POST(req: Request) {
       if (d.defaultCohortId !== undefined) updates.defaultCohortId = d.defaultCohortId.trim();
       if (typeof d.allowSharedSetupEdits === "boolean") {
         updates.allowSharedSetupEdits = d.allowSharedSetupEdits;
+      }
+      if (typeof d.showRepContacts === "boolean") {
+        updates.showRepContacts = d.showRepContacts;
       }
 
       await db.collection("platformConfig").doc("main").set(updates, { merge: true });
@@ -501,6 +528,35 @@ export async function POST(req: Request) {
       await targetRef.delete();
       await auth.revokeRefreshTokens(d.uid).catch(() => undefined);
       return NextResponse.json({ ok: true, deletedCohortId: getEffectiveRepCohortId(snap.data() as RepProfile) });
+    }
+
+    if (d.action === "upsert_rep_contact") {
+      const contactRef = d.id
+        ? db.collection("repContacts").doc(d.id)
+        : db.collection("repContacts").doc();
+      const existingSnap = d.id ? await contactRef.get() : null;
+      const contact: Omit<RepContact, "id"> = {
+        cohortId: d.cohortId,
+        name: d.name.trim(),
+        roleTitle: d.roleTitle.trim(),
+        ...(d.phone?.trim() ? { phone: d.phone.trim() } : {}),
+        ...(d.email?.trim() ? { email: d.email.trim().toLowerCase() } : {}),
+        ...(d.note?.trim() ? { note: d.note.trim() } : {}),
+        enabled: d.enabled,
+        order:
+          d.order ??
+          (existingSnap?.exists ? (existingSnap.data()?.order as number) ?? 10 : 10),
+        createdAt: existingSnap?.exists
+          ? (existingSnap.data()?.createdAt as string) || nowISO
+          : nowISO,
+      };
+      await contactRef.set(contact);
+      return NextResponse.json({ ok: true, contact: { id: contactRef.id, ...contact } });
+    }
+
+    if (d.action === "delete_rep_contact") {
+      await db.collection("repContacts").doc(d.id).delete();
+      return NextResponse.json({ ok: true });
     }
 
     return NextResponse.json({ error: "Unsupported action." }, { status: 400 });

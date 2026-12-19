@@ -6,16 +6,22 @@ import {
   CheckSquare,
   Clock,
   ExternalLink,
+  ListTodo,
   Pin,
+  Plus,
   Share2,
+  Trash2,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { FirebaseSetupBanner } from "@/components/FirebaseSetupBanner";
 import { useToast } from "@/components/ToastProvider";
+import { CustomDatePicker } from "@/components/ui/CustomDatePicker";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import { SkeletonList } from "@/components/ui/SkeletonList";
 import { Toggle } from "@/components/ui/Toggle";
 import { useCourseFilter } from "@/hooks/useCourseFilter";
+import { usePersonalTasks } from "@/hooks/usePersonalTasks";
 import { useTimetableData } from "@/hooks/useTimetableData";
 import { useUnreadAlerts } from "@/hooks/useUnreadAlerts";
 import {
@@ -25,8 +31,6 @@ import {
 } from "@/lib/time";
 import type { CourseTask, TaskKind } from "@/lib/types";
 import { buildWhatsAppShareUrl } from "@/lib/whatsapp";
-
-const DONE_TASKS_KEY = "cs100l_done_tasks_v1";
 
 const KIND_META: Record<TaskKind, { label: string; pill: string }> = {
   assignment: {
@@ -55,46 +59,52 @@ export default function TasksPage() {
 
   const [filterKind, setFilterKind] = useState<"all" | TaskKind>("all");
   const [showCompleted, setShowCompleted] = useState(false);
-  const [doneIds, setDoneIds] = useState<string[]>([]);
+  const {
+    doneIds,
+    doneSet,
+    personalTodos,
+    openPersonalCount,
+    toggleClassTaskDone,
+    addPersonalTodo,
+    togglePersonalTodo,
+    removePersonalTodo,
+  } = usePersonalTasks();
 
-  useEffect(() => {
-    let active = true;
-    queueMicrotask(() => {
-      if (!active) return;
-      try {
-        const raw = window.localStorage.getItem(DONE_TASKS_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) setDoneIds(parsed);
-        }
-      } catch {
-        // Ignore storage error
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
+  const [personalTitle, setPersonalTitle] = useState("");
+  const [personalCourse, setPersonalCourse] = useState("");
+  const [personalDueDate, setPersonalDueDate] = useState("");
+  const [addingPersonal, setAddingPersonal] = useState(false);
+
+  const courseTagOptions = useMemo(
+    () => [
+      { value: "", label: "General / Personal" },
+      ...data.courses.map((c) => ({ value: c.code, label: c.code, sublabel: c.title })),
+    ],
+    [data.courses]
+  );
 
   const toggleDone = (id: string, title: string) => {
-    const wasDone = doneIds.includes(id);
-    setDoneIds((prev) => {
-      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
-      try {
-        window.localStorage.setItem(DONE_TASKS_KEY, JSON.stringify(next));
-      } catch {
-        // Ignore storage error
-      }
-      return next;
-    });
-    if (wasDone) {
-      toast.info(`Marked "${title}" as active.`);
-    } else {
+    const nowDone = toggleClassTaskDone(id);
+    if (nowDone) {
       toast.success(`Completed "${title}"!`);
+    } else {
+      toast.info(`Marked "${title}" as active.`);
     }
   };
 
-  const doneSet = useMemo(() => new Set(doneIds), [doneIds]);
+  const handleAddPersonal = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!personalTitle.trim()) return;
+    addPersonalTodo({
+      title: personalTitle,
+      courseCode: personalCourse || undefined,
+      dueDate: personalDueDate || undefined,
+    });
+    setPersonalTitle("");
+    setPersonalDueDate("");
+    setAddingPersonal(false);
+    toast.success("Personal task added on this device!");
+  };
 
   const visibleTasks = useMemo(() => {
     let list = data.tasks;
@@ -115,12 +125,30 @@ export default function TasksPage() {
   }, [data.tasks, selectedCourseIds, filterKind, doneSet]);
 
   const upcomingCount = useMemo(() => {
-    return data.tasks.filter((t) => {
-      if (doneSet.has(t.id)) return false;
-      const due = getTaskDueState(t.dueDate, t.dueTime);
-      return !due.overdue;
-    }).length;
-  }, [data.tasks, doneSet]);
+    return (
+      data.tasks.filter((t) => {
+        if (doneSet.has(t.id)) return false;
+        const due = getTaskDueState(t.dueDate, t.dueTime);
+        return !due.overdue;
+      }).length + openPersonalCount
+    );
+  }, [data.tasks, doneSet, openPersonalCount]);
+
+  const completedClassCount = useMemo(
+    () => visibleTasks.filter((t) => doneSet.has(t.id)).length,
+    [visibleTasks, doneSet]
+  );
+
+  const visiblePersonalTodos = useMemo(
+    () =>
+      (showCompleted
+        ? personalTodos
+        : personalTodos.filter((t) => !t.done)
+      )
+        .slice()
+        .sort((a, b) => Number(a.done) - Number(b.done)),
+    [personalTodos, showCompleted]
+  );
 
   const activeList = useMemo(
     () => (showCompleted ? visibleTasks : visibleTasks.filter((t) => !doneSet.has(t.id))),
@@ -172,6 +200,168 @@ export default function TasksPage() {
             <Toggle size="sm" checked={showCompleted} onChange={setShowCompleted} />
           </div>
         </div>
+
+        {/* Progress Strip */}
+        {visibleTasks.length > 0 ? (
+          <div className="cs-surface flex items-center justify-between gap-3 rounded-2xl px-4 py-2.5">
+            <div className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+              Your Progress:{" "}
+              <strong className="text-slate-950 dark:text-white">
+                {completedClassCount} of {visibleTasks.length}
+              </strong>{" "}
+              class tasks done
+            </div>
+            <div className="flex items-center gap-2">
+              <div className="h-1.5 w-24 overflow-hidden rounded-full bg-slate-200/80 dark:bg-white/10">
+                <div
+                  className="h-full rounded-full bg-emerald-500 transition-all duration-300"
+                  style={{
+                    width: `${Math.round((completedClassCount / visibleTasks.length) * 100)}%`,
+                  }}
+                />
+              </div>
+              <span className="font-mono text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                {Math.round((completedClassCount / visibleTasks.length) * 100)}%
+              </span>
+            </div>
+          </div>
+        ) : null}
+
+        {/* Private Personal To-Do List (stored locally on this device) */}
+        <section className="cs-surface overflow-hidden rounded-2xl">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3 dark:border-white/[0.06]">
+            <div className="flex items-center gap-2">
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-400/20 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300">
+                <ListTodo className="h-3.5 w-3.5" />
+              </span>
+              <div>
+                <h2 className="text-xs font-bold text-slate-900 dark:text-white">
+                  My Personal To-Dos
+                  {openPersonalCount > 0 ? (
+                    <span className="ml-1.5 rounded-full bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-400 dark:bg-amber-400/20 dark:text-amber-300">
+                      {openPersonalCount}
+                    </span>
+                  ) : null}
+                </h2>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Private checklist saved only on your device.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setAddingPersonal((v) => !v)}
+              className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-slate-800 active:scale-95 dark:bg-amber-400 dark:text-slate-950"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              {addingPersonal ? "Close" : "Add Task"}
+            </button>
+          </div>
+
+          {addingPersonal ? (
+            <form
+              onSubmit={handleAddPersonal}
+              className="space-y-2.5 border-b border-slate-100 bg-slate-50/70 p-4 dark:border-white/[0.06] dark:bg-white/[0.02]"
+            >
+              <input
+                type="text"
+                required
+                value={personalTitle}
+                onChange={(e) => setPersonalTitle(e.target.value)}
+                placeholder="e.g. Revise MTH 101 Binomial Theorem slides"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-900 outline-none focus:border-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:border-amber-400"
+              />
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <CustomSelect
+                  value={personalCourse}
+                  onChange={setPersonalCourse}
+                  options={courseTagOptions}
+                  placeholder="Course tag (optional)"
+                />
+                <CustomDatePicker
+                  value={personalDueDate}
+                  onChange={setPersonalDueDate}
+                />
+              </div>
+              <button
+                type="submit"
+                className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white dark:bg-amber-400 dark:text-slate-950"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Save Personal Task
+              </button>
+            </form>
+          ) : null}
+
+          {visiblePersonalTodos.length > 0 ? (
+            <div className="divide-y divide-slate-100 dark:divide-white/[0.06]">
+              {visiblePersonalTodos.map((item) => (
+                <div
+                  key={item.id}
+                  className={`flex items-center justify-between gap-2.5 px-4 py-2.5 ${
+                    item.done ? "opacity-60" : ""
+                  }`}
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nowDone = togglePersonalTodo(item.id);
+                        toast.info(nowDone ? "Personal task completed!" : "Marked active.");
+                      }}
+                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 transition ${
+                        item.done
+                          ? "border-emerald-600 bg-emerald-600 text-white"
+                          : "border-slate-300 bg-white hover:border-slate-900 dark:border-slate-600 dark:bg-slate-950 dark:hover:border-amber-400"
+                      }`}
+                      aria-label={item.done ? "Mark incomplete" : "Mark complete"}
+                    >
+                      {item.done ? <Check className="h-3 w-3 stroke-[3]" /> : null}
+                    </button>
+                    <div className="min-w-0">
+                      <div
+                        className={`truncate text-xs font-bold ${
+                          item.done
+                            ? "text-slate-500 line-through dark:text-slate-400"
+                            : "text-slate-900 dark:text-white"
+                        }`}
+                      >
+                        {item.title}
+                      </div>
+                      {item.courseCode || item.dueDate ? (
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10.5px] text-slate-500 dark:text-slate-400">
+                          {item.courseCode ? (
+                            <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono font-bold text-slate-700 dark:bg-white/10 dark:text-slate-300">
+                              {item.courseCode}
+                            </span>
+                          ) : null}
+                          {item.dueDate ? (
+                            <span>Due {formatHumanDate(item.dueDate)}</span>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => removePersonalTodo(item.id)}
+                    className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
+                    aria-label="Delete personal task"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : !addingPersonal ? (
+            <div className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400">
+              {personalTodos.length > 0
+                ? "All personal tasks checked off! Toggle Show Done above to review them."
+                : "Tap + Add Task to jot down your own reading goals or personal reminders."}
+            </div>
+          ) : null}
+        </section>
 
         {/* Kind Filters */}
         <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1">
