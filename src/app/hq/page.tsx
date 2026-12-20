@@ -809,10 +809,16 @@ export default function FounderHqPage() {
                         className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                           multiLive
                             ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300"
+                            : hqData.config.multiDepartmentEnabled
+                            ? "bg-amber-100 text-amber-800 dark:bg-amber-400/20 dark:text-amber-300"
                             : "bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300"
                         }`}
                       >
-                        {multiLive ? `LIVE · ${publicCohorts.length} depts` : "STEALTH"}
+                        {multiLive
+                          ? `LIVE · ${publicCohorts.length} depts`
+                          : hqData.config.multiDepartmentEnabled
+                          ? "ON · Enable 2+ depts"
+                          : "STEALTH"}
                       </span>
                     </div>
                     <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
@@ -1634,7 +1640,7 @@ export default function FounderHqPage() {
                                       <span className="text-[11px] text-slate-500 dark:text-slate-400">
                                         {subs} push
                                       </span>
-                                      {deptCohorts.length > 1 ? (
+                                      {deptCohorts.length > 1 || coh.enabled !== dept.enabled ? (
                                         <Toggle
                                           size="sm"
                                           checked={coh.enabled}

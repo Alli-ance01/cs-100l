@@ -316,6 +316,35 @@ export async function POST(req: Request) {
       }
 
       await db.collection("platformConfig").doc("main").set(updates, { merge: true });
+
+      // When enabling Multi-Department Mode, ensure any already-enabled single-level department
+      // also has its sole cohort enabled so it immediately goes live.
+      if (d.multiDepartmentEnabled === true) {
+        const [deptsSnap, cohsSnap] = await Promise.all([
+          db.collection("departments").get(),
+          db.collection("cohorts").get(),
+        ]);
+        const enabledDeptIds = new Set(
+          deptsSnap.docs.filter((docSnap) => docSnap.data().enabled).map((docSnap) => docSnap.id)
+        );
+        const cohortsByDept = new Map<string, FirebaseFirestore.QueryDocumentSnapshot[]>();
+        cohsSnap.docs.forEach((cDoc) => {
+          const depId = cDoc.data().departmentId as string;
+          const list = cohortsByDept.get(depId) || [];
+          list.push(cDoc);
+          cohortsByDept.set(depId, list);
+        });
+        const syncBatch = db.batch();
+        let syncCount = 0;
+        cohortsByDept.forEach((docs, depId) => {
+          if (enabledDeptIds.has(depId) && docs.length === 1 && !docs[0]!.data().enabled) {
+            syncBatch.set(docs[0]!.ref, { enabled: true }, { merge: true });
+            syncCount += 1;
+          }
+        });
+        if (syncCount > 0) await syncBatch.commit();
+      }
+
       return NextResponse.json({ ok: true });
     }
 
