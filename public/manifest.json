@@ -1,7 +1,7 @@
 {
-  "name": "CSDesk — UI Computer Science (2K31)",
-  "short_name": "CSDesk",
-  "description": "Real-time virtual & campus schedule, tasks, announcements, and anonymous OpenDesk for University of Ibadan Computer Science (Class of 2K31).",
+  "name": "2k31FOC Desk — UI Faculty of Computing (2K31)",
+  "short_name": "2k31FOC Desk",
+  "description": "Real-time lecture timetable, 100L study library, assignments, departmental notices, and anonymous OpenDesk for University of Ibadan Faculty of Computing (Class of 2K31).",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
