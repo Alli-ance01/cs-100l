@@ -50,7 +50,7 @@ const MANUAL_STEPS: Record<InstallPlatform, { label: string; steps: string[] }> 
     steps: [
       "Tap the Share icon (↑) at the bottom of Safari.",
       'Scroll down and tap "Add to Home Screen", then tap Add.',
-      "Open the new CSDesk icon from your Home Screen to activate alerts.",
+      "Open the new 2k31FOC icon from your Home Screen to activate alerts.",
     ],
   },
   samsung: {
@@ -71,7 +71,7 @@ const MANUAL_STEPS: Record<InstallPlatform, { label: string; steps: string[] }> 
     label: "Desktop Browser",
     steps: [
       "Click the Install icon at the right edge of your browser address bar.",
-      'Click "Install" to launch CSDesk like a standalone app.',
+      'Click "Install" to launch 2k31FOC like a standalone app.',
     ],
   },
 };
@@ -234,7 +234,7 @@ export function WelcomeOnboardingModal({
         if (outcome === "accepted") {
           setStandalone(true);
           setInstallPrompt(null);
-          toast.success(`${config.brandName || "CSDesk"} installed to your Home Screen!`);
+          toast.success(`${config.brandName || "2k31FOC"} installed to your Home Screen!`);
           setStep(3);
         }
       } finally {
@@ -318,12 +318,12 @@ export function WelcomeOnboardingModal({
               <div className="flex flex-col items-center text-center">
                 <BrandLogo size="md" showSubtitle={false} />
                 <h2 className="mt-4 text-xl font-bold tracking-[-0.025em] text-slate-900 dark:text-white">
-                  Welcome to {config.brandName || "CSDesk"}
+                  Welcome to {config.brandName || "2k31FOC"}
                 </h2>
                 <p className="mt-1.5 max-w-[320px] text-[13px] leading-relaxed text-slate-500 dark:text-slate-400">
                   {multiDeptActive
                     ? `Your live hub for UI ${activeDepartment.name} ${activeCohort.level}L — class links, PDFs, deadlines, and OpenDesk.`
-                    : "Your live hub for UI Computer Science 100L — virtual class links, PDFs, deadlines, and OpenDesk."}
+                    : "Your live hub for UI Faculty of Computing 100L — virtual class links, PDFs, deadlines, and OpenDesk."}
                 </p>
               </div>
 
@@ -454,12 +454,12 @@ export function WelcomeOnboardingModal({
                   )}
                 </div>
                 <h2 className="mt-3.5 text-xl font-bold tracking-[-0.025em] text-slate-900 dark:text-white">
-                  Install {config.brandName || "CSDesk"} App
+                  Install {config.brandName || "2k31FOC"} App
                 </h2>
                 <p className="mt-1.5 max-w-[320px] text-[13px] leading-relaxed text-slate-500 dark:text-slate-400">
                   {platform === "ios"
-                    ? "Add CSDesk to your iPhone Home Screen so lock-screen class alerts can work."
-                    : "Pin CSDesk to your Home Screen for 1-tap launch, offline timetable & instant alerts."}
+                    ? `Add ${config.brandName || "2k31FOC"} to your iPhone Home Screen so lock-screen class alerts can work.`
+                    : `Pin ${config.brandName || "2k31FOC"} to your Home Screen for 1-tap launch, offline timetable & instant alerts.`}
                 </p>
               </div>
 
@@ -473,7 +473,7 @@ export function WelcomeOnboardingModal({
                 >
                   <Download className="h-4 w-4 text-amber-400 dark:text-slate-950" />
                   <span>
-                    {installing ? "Opening Installer..." : "Install CSDesk App"}
+                    {installing ? "Opening Installer..." : `Install ${config.brandName || "2k31FOC"} App`}
                   </span>
                 </button>
 
@@ -553,7 +553,7 @@ export function WelcomeOnboardingModal({
                 </h2>
                 <p className="mt-1.5 max-w-[320px] text-[13px] leading-relaxed text-slate-500 dark:text-slate-400">
                   {pushStatus === "enabled"
-                    ? "Lock-screen notifications are live on this device for your 100L CS classes."
+                    ? "Lock-screen notifications are live on this device for your classes."
                     : "Get pinged the second your Course Rep posts a Zoom/LMS link, changes a venue, or cancels a class."}
                 </p>
               </div>
@@ -570,7 +570,7 @@ export function WelcomeOnboardingModal({
               ) : pushStatus === "ios_install" ? (
                 <div className="space-y-3">
                   <div className="rounded-2xl border border-amber-200/80 bg-amber-50/80 p-3.5 text-center text-xs leading-relaxed text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-                    Add CSDesk to your iPhone Home Screen first (Step 2). As soon as you
+                    Add {config.brandName || "2k31FOC"} to your iPhone Home Screen first (Step 2). As soon as you
                     open the Home Screen icon, this button will activate lock-screen
                     alerts!
                   </div>
@@ -597,7 +597,7 @@ export function WelcomeOnboardingModal({
                   <p className="rounded-2xl border border-slate-200/80 bg-slate-50 p-3.5 text-center text-xs leading-relaxed text-slate-600 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-slate-300">
                     {pushStatus === "denied"
                       ? "Notifications are currently blocked in your browser settings. Allow them anytime and flip the Alerts switch on the Schedule page."
-                      : "Open CSDesk in Chrome, Safari (Home Screen), or Samsung Internet to turn on push alerts."}
+                      : `Open ${config.brandName || "2k31FOC"} in Chrome, Safari (Home Screen), or Samsung Internet to turn on push alerts.`}
                   </p>
                   <button
                     type="button"

@@ -224,10 +224,10 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (typeof document === "undefined") return;
-    const brand = config.brandName?.trim() || "CSDesk";
+    const brand = config.brandName?.trim() || "2k31FOC";
     document.title = multiDeptActive || isPreviewMode
       ? `${brand} — UI ${activeDepartment.name} (${activeCohort.level}L)`
-      : `${brand} — UI Computer Science (2K31)`;
+      : `${brand} — UI Faculty of Computing (2K31)`;
   }, [config.brandName, multiDeptActive, isPreviewMode, activeDepartment.name, activeCohort.level]);
 
   // Lightweight unique-device telemetry (tracks unique visits, best-effort device name, installs, and push status)

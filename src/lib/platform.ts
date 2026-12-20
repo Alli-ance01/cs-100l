@@ -18,8 +18,8 @@ export const DEFAULT_CURRICULUM_POOL_ID = "computing-100";
 
 export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
   multiDepartmentEnabled: false,
-  brandName: "CSDesk",
-  brandTagline: "UI Computer Science · WAT",
+  brandName: "2k31FOC",
+  brandTagline: "UI Faculty of Computing · WAT",
   defaultCohortId: DEFAULT_COHORT_ID,
   allowSharedSetupEdits: false,
   showRepContacts: false,
@@ -341,7 +341,12 @@ export function normalizeWhatsAppDigits(rawPhone: string): string {
 }
 
 export function splitBrandWordmark(brandName: string): { prefix: string; accent: string } {
-  const cleaned = brandName.trim() || "CSDesk";
+  const cleaned = brandName.trim() || "2k31FOC";
+  // e.g. "2k31FOC" -> prefix: "2k31", accent: "FOC"
+  const suffixAcronymMatch = cleaned.match(/^(\d+[a-zA-Z]*\d+)([A-Z]{2,})$/);
+  if (suffixAcronymMatch) {
+    return { prefix: suffixAcronymMatch[1]!, accent: suffixAcronymMatch[2]! };
+  }
   const deskMatch = cleaned.match(/^(.+?)(Desk)$/i);
   if (deskMatch) {
     return { prefix: deskMatch[1]!, accent: deskMatch[2]! };

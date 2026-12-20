@@ -299,7 +299,7 @@ export default function OpenDeskPage() {
             <div>
               <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/95 px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-slate-950">
                 <MessageSquareHeart className="h-3.5 w-3.5" />
-                OpenDesk · CSDesk 2K31
+                OpenDesk · 2k31FOC
               </div>
               <h1 className="mt-2.5 text-xl font-bold tracking-[-0.025em]">
                 Speak Freely. Get Official Answers.

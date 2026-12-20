@@ -1,6 +1,6 @@
 {
-  "name": "2k31FOC Desk — UI Faculty of Computing (2K31)",
-  "short_name": "2k31FOC Desk",
+  "name": "2k31FOC — UI Faculty of Computing (2K31)",
+  "short_name": "2k31FOC",
   "description": "Real-time lecture timetable, 100L study library, assignments, departmental notices, and anonymous OpenDesk for University of Ibadan Faculty of Computing (Class of 2K31).",
   "start_url": "/",
   "scope": "/",

@@ -99,7 +99,7 @@ const structuredData = {
     {
       "@type": "WebSite",
       name: SITE_NAME,
-      alternateName: ["CSDesk", "UI Faculty of Computing 2K31 Desk"],
+      alternateName: ["UI Faculty of Computing 2K31", "2K31 FOC"],
       url: SITE_URL,
       description: SITE_DESCRIPTION,
       inLanguage: "en-NG",

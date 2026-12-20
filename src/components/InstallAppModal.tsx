@@ -28,13 +28,13 @@ const STEPS_BY_PLATFORM: Record<
         detail: "Scroll down the share sheet, tap Add to Home Screen, then tap Add.",
       },
       {
-        title: "Open CSDesk from your Home Screen",
-        detail: "Launch the new CSDesk icon, then flip on the Alerts toggle.",
+        title: "Open 2k31FOC from your Home Screen",
+        detail: "Launch the new 2k31FOC icon, then flip on the Alerts toggle.",
       },
     ],
   },
   samsung: {
-    subtitle: "Install CSDesk on Samsung Internet for fast full-screen access & push alerts.",
+    subtitle: "Install 2k31FOC on Samsung Internet for fast full-screen access & push alerts.",
     steps: [
       {
         title: "Tap the Menu (≡) or Install icon",
@@ -42,16 +42,16 @@ const STEPS_BY_PLATFORM: Record<
       },
       {
         title: 'Tap "Add page to" → "Home screen"',
-        detail: "Confirm the CSDesk name and tap Add.",
+        detail: "Confirm the 2k31FOC name and tap Add.",
       },
       {
         title: "Enable Instant Alerts",
-        detail: "Open CSDesk from your home screen and turn on the Alerts toggle.",
+        detail: "Open 2k31FOC from your home screen and turn on the Alerts toggle.",
       },
     ],
   },
   android: {
-    subtitle: "Add CSDesk to your phone like a lightweight app — zero Play Store download.",
+    subtitle: "Add 2k31FOC to your phone like a lightweight app — zero Play Store download.",
     steps: [
       {
         title: "Open browser menu (⋮)",
@@ -63,20 +63,20 @@ const STEPS_BY_PLATFORM: Record<
       },
       {
         title: "Turn on Alerts",
-        detail: "Open CSDesk from your home screen to receive instant venue & link pushes.",
+        detail: "Open 2k31FOC from your home screen to receive instant venue & link pushes.",
       },
     ],
   },
   desktop: {
-    subtitle: "Pin CSDesk as a standalone desktop app for 1-click access to classes & PDFs.",
+    subtitle: "Pin 2k31FOC as a standalone desktop app for 1-click access to classes & PDFs.",
     steps: [
       {
         title: "Click the Install icon in the address bar",
         detail: "Look at the right edge of your Chrome or Edge URL bar.",
       },
       {
-        title: 'Click "Install CSDesk"',
-        detail: "CSDesk opens in its own clean window without browser tabs.",
+        title: 'Click "Install 2k31FOC"',
+        detail: "2k31FOC opens in its own clean window without browser tabs.",
       },
       {
         title: "Enable Alerts",
@@ -122,7 +122,7 @@ export function InstallAppModal({ open, platform, onClose }: InstallAppModalProp
             </div>
             <div>
               <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
-                Install CSDesk App
+                Install 2k31FOC App
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 {content.subtitle}

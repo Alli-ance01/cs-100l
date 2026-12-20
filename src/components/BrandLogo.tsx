@@ -17,7 +17,7 @@ export function BrandLogo({ size = "md", showSubtitle = true }: BrandLogoProps) 
   const emblemCode =
     multiDeptActive || isPreviewMode
       ? activeDepartment.code.slice(0, 3).toUpperCase()
-      : "CS";
+      : "FOC";
 
   const pillBadge =
     multiDeptActive || isPreviewMode ? `${activeCohort.level}L` : "2K31";
@@ -25,7 +25,7 @@ export function BrandLogo({ size = "md", showSubtitle = true }: BrandLogoProps) 
   const subtitle =
     multiDeptActive || isPreviewMode
       ? `UI · ${activeDepartment.name} ${activeCohort.level}L`
-      : config.brandTagline || "UI Computer Science · WAT";
+      : config.brandTagline || "UI Faculty of Computing · WAT";
 
   return (
     <div className="flex items-center gap-2.5">

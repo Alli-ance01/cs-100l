@@ -257,7 +257,7 @@ describe("multi-department platform registry & scoping", () => {
   });
 
   it("splits configurable brand wordmarks cleanly", () => {
-    expect(splitBrandWordmark("CSDesk")).toEqual({ prefix: "CS", accent: "Desk" });
+    expect(splitBrandWordmark("2k31FOC")).toEqual({ prefix: "2k31", accent: "FOC" });
     expect(splitBrandWordmark("CompDesk")).toEqual({ prefix: "Comp", accent: "Desk" });
     expect(splitBrandWordmark("UI Desk")).toEqual({ prefix: "UI ", accent: "Desk" });
   });

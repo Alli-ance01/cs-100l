@@ -6,7 +6,7 @@ export const metadata: Metadata = {
     "Track departmental assignments, UI LMS discussions, quizzes, submission deadlines, and private personal study to-dos for UI Faculty of Computing (Class of 2K31).",
   alternates: { canonical: "/tasks" },
   openGraph: {
-    title: "Assignments & Deadlines | 2k31FOC Desk",
+    title: "Assignments & Deadlines | 2k31FOC",
     description:
       "Never miss a deadline — track departmental assignments, LMS discussions, and personal study tasks.",
     url: "/tasks",

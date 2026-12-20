@@ -1,4 +1,4 @@
-const CACHE_NAME = "csdesk-shell-v8";
+const CACHE_NAME = "2k31foc-shell-v9";
 const SHELL_URLS = [
   "/",
   "/tasks",
@@ -61,7 +61,7 @@ self.addEventListener("fetch", (event) => {
 
 self.addEventListener("push", (event) => {
   let payload = {
-    title: "CS 100L Update",
+    title: "2k31FOC Update",
     body: "A course rep posted a timetable update.",
     url: "/",
     tag: "cs100l-update",

@@ -6,7 +6,7 @@ export const metadata: Metadata = {
     "Find University of Ibadan 100L lecture theatres, landmark notes, and direct Google Maps links for Faculty of Computing classes.",
   alternates: { canonical: "/venues" },
   openGraph: {
-    title: "UI Lecture Venues & Directions | 2k31FOC Desk",
+    title: "UI Lecture Venues & Directions | 2k31FOC",
     description:
       "Quick campus hall landmarks and Google Maps directions for UI Faculty of Computing classes.",
     url: "/venues",

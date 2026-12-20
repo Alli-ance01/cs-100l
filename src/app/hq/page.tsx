@@ -149,8 +149,8 @@ export default function FounderHqPage() {
   const [contactFormOpen, setContactFormOpen] = useState(false);
 
   // Branding & Config drafts
-  const [brandName, setBrandName] = useState("CSDesk");
-  const [brandTagline, setBrandTagline] = useState("UI Computer Science · WAT");
+  const [brandName, setBrandName] = useState("2k31FOC");
+  const [brandTagline, setBrandTagline] = useState("UI Faculty of Computing · WAT");
   const [defaultCohortId, setDefaultCohortId] = useState("computing-csc-100");
 
   // Faculty / Multi-Department Notice Composer
@@ -259,8 +259,8 @@ export default function FounderHqPage() {
         if (!res.ok) throw new Error(json.error || "Failed to load HQ.");
         const payload = json as HqPayload;
         setHqData(payload);
-        setBrandName(payload.config.brandName || "CSDesk");
-        setBrandTagline(payload.config.brandTagline || "UI Computer Science · WAT");
+        setBrandName(payload.config.brandName || "2k31FOC");
+        setBrandTagline(payload.config.brandTagline || "UI Faculty of Computing · WAT");
         setDefaultCohortId(payload.config.defaultCohortId || "computing-csc-100");
       } catch (err) {
         toast.error(getFriendlyErrorMessage(err, "Failed to load HQ console."));
@@ -961,7 +961,7 @@ export default function FounderHqPage() {
                             required
                             value={brandName}
                             onChange={(e) => setBrandName(e.target.value)}
-                            placeholder="CSDesk or CompDesk"
+                            placeholder="2k31FOC"
                             className={`${INPUT_CLS} mt-1`}
                           />
                         </div>
@@ -974,7 +974,7 @@ export default function FounderHqPage() {
                             required
                             value={brandTagline}
                             onChange={(e) => setBrandTagline(e.target.value)}
-                            placeholder="UI Computer Science · WAT"
+                            placeholder="UI Faculty of Computing · WAT"
                             className={`${INPUT_CLS} mt-1`}
                           />
                         </div>

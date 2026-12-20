@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 
-export const alt = "2k31FOC Desk — University of Ibadan Faculty of Computing (Class of 2K31)";
+export const alt = "2k31FOC — University of Ibadan Faculty of Computing (Class of 2K31)";
 export const size = {
   width: 1200,
   height: 630,
@@ -83,9 +83,17 @@ export default function OpenGraphImage() {
 
         {/* Center Hero */}
         <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
-          <div style={{ display: "flex", alignItems: "baseline", fontSize: "74px", fontWeight: 900, letterSpacing: "-2px" }}>
-            <span style={{ color: "#ffffff" }}>2k31FOC</span>
-            <span style={{ color: "#fbbf24", marginLeft: "14px" }}>Desk</span>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "baseline",
+              fontSize: "86px",
+              fontWeight: 900,
+              letterSpacing: "-2.5px",
+            }}
+          >
+            <span style={{ color: "#ffffff" }}>2k31</span>
+            <span style={{ color: "#fbbf24" }}>FOC</span>
           </div>
           <div
             style={{
@@ -129,7 +137,7 @@ export default function OpenGraphImage() {
             )}
           </div>
           <span style={{ fontSize: "18px", color: "#94a3b8", fontWeight: 600 }}>
-            2k31cs.alliancedev.online
+            2k31foc.alliancedev.online
           </span>
         </div>
       </div>
