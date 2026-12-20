@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  addDaysToISO,
   formatDurationMinutes,
   formatTime12h,
+  getAcademicWeekDatesForISO,
+  getDateISOForWeekdayInLagosWeek,
   getDayOfWeekFromISO,
   getTaskDueState,
   resolveMergedDaySchedule,
@@ -83,10 +86,37 @@ const FIXTURE_SLOTS: ScheduleSlot[] = [
 ];
 
 describe("time & schedule resolution", () => {
-  it("parses day of week correctly (Monday = 1, Saturday = 6)", () => {
+  it("parses day of week correctly (Monday = 1, Saturday = 6, Sunday = 7)", () => {
     expect(getDayOfWeekFromISO("2026-12-14")).toBe(1); // Monday
     expect(getDayOfWeekFromISO("2026-12-18")).toBe(5); // Friday
     expect(getDayOfWeekFromISO("2026-12-19")).toBe(6); // Saturday
+    expect(getDayOfWeekFromISO("2026-12-20")).toBe(7); // Sunday
+  });
+
+  it("maps Sunday to the upcoming Mon-Sat week instead of last week and shifts ISO dates accurately", () => {
+    expect(addDaysToISO("2026-12-20", 1)).toBe("2026-12-21");
+    expect(addDaysToISO("2026-12-31", 1)).toBe("2027-01-01");
+
+    // Sunday Dec 20, 2026 -> upcoming Mon Dec 21 .. Sat Dec 26
+    const sundayWeek = getAcademicWeekDatesForISO("2026-12-20");
+    expect(sundayWeek.map((d) => d.dateISO)).toEqual([
+      "2026-12-21",
+      "2026-12-22",
+      "2026-12-23",
+      "2026-12-24",
+      "2026-12-25",
+      "2026-12-26",
+    ]);
+
+    // Wednesday Dec 16, 2026 -> Mon Dec 14 .. Sat Dec 19
+    const midWeek = getAcademicWeekDatesForISO("2026-12-16");
+    expect(midWeek[0]?.dateISO).toBe("2026-12-14");
+    expect(midWeek[5]?.dateISO).toBe("2026-12-19");
+
+    // Lagos Sunday evening -> Monday helper points to tomorrow (Dec 21), not last Monday (Dec 14)
+    const sundayEveningLagos = new Date("2026-12-20T19:00:00+01:00");
+    expect(getDateISOForWeekdayInLagosWeek(1, sundayEveningLagos)).toBe("2026-12-21");
+    expect(getDateISOForWeekdayInLagosWeek(6, sundayEveningLagos)).toBe("2026-12-26");
   });
 
   it("formats 24h time strings and human durations cleanly", () => {

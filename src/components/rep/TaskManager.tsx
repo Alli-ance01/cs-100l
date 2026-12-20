@@ -24,6 +24,7 @@ interface TaskManagerProps {
   getIdToken: () => Promise<string>;
   courses: Course[];
   tasks: CourseTask[];
+  targetCohortId?: string;
   onPublished: (res: {
     pushSentCount: number;
     pushWarning?: string;
@@ -45,6 +46,7 @@ export function TaskManager({
   getIdToken,
   courses,
   tasks,
+  targetCohortId,
   onPublished,
 }: TaskManagerProps) {
   const toast = useToast();
@@ -165,6 +167,7 @@ export function TaskManager({
         },
         body: JSON.stringify({
           courseId: effectiveCourse,
+          ...(targetCohortId ? { targetCohortId } : {}),
           kind,
           title: title.trim(),
           dueDate,

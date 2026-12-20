@@ -8,8 +8,8 @@ import {
 } from "@/lib/firebase-admin";
 import {
   canRepCollaborateOnCourse,
+  DEFAULT_FACULTY_ID,
   getEffectiveRepCohortId,
-  getEligibleCohortIdsForCourse,
   getRepCohortBadge,
 } from "@/lib/platform";
 import { filterMatchingSubscriptions } from "@/lib/push-filter";
@@ -37,6 +37,7 @@ const CategoryEnum = z.enum([
 
 const CreateResourceSchema = z.object({
   courseId: z.string().min(1),
+  targetCohortId: z.string().min(1).max(60).optional(),
   title: z.string().min(2).max(150),
   category: CategoryEnum,
   url: z.string().url(),
@@ -49,6 +50,7 @@ const CreateResourceSchema = z.object({
 const BulkCreateResourcesSchema = z.object({
   mode: z.literal("bulk"),
   courseId: z.string().min(1),
+  targetCohortId: z.string().min(1).max(60).optional(),
   defaultCategory: CategoryEnum,
   items: z
     .array(
@@ -116,10 +118,11 @@ export async function POST(req: Request) {
           { status: 403 }
         );
       }
-      const repCohortBadge = getRepCohortBadge(rep, cohorts);
-      const eligibleCohortIds = course
-        ? getEligibleCohortIdsForCourse(course, cohorts)
-        : [getEffectiveRepCohortId(rep)];
+      const repCohortId = getEffectiveRepCohortId(rep);
+      const targetCohortId =
+        rep.isSuperAdmin && d.targetCohortId ? d.targetCohortId : repCohortId;
+      const targetCohortObj = cohorts.find((c) => c.id === targetCohortId);
+      const repCohortBadge = targetCohortObj?.shortLabel || getRepCohortBadge(rep, cohorts);
       const courseCode = course?.code || d.courseId.toUpperCase();
       const nowMs = Date.now();
       const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "").trim();
@@ -176,9 +179,9 @@ export async function POST(req: Request) {
           const subsSnap = await db.collection("pushSubscriptions").get();
           const allSubs = subsSnap.docs.map((docSnap) => docSnap.data() as PushSubscriptionRecord);
           const targets = filterMatchingSubscriptions(allSubs, {
-            scope: "course",
+            scope: "cohort",
+            cohortId: targetCohortId,
             courseId: d.courseId,
-            eligibleCohortIds,
           });
 
           if (targets.length === 0) {
@@ -216,7 +219,9 @@ export async function POST(req: Request) {
 
         const alertData: Omit<AlertItem, "id"> = {
           date: getLagosTodayISO(),
-          scope: "course",
+          scope: "cohort",
+          cohortId: targetCohortId,
+          facultyId: targetCohortObj?.facultyId || rep.facultyId || DEFAULT_FACULTY_ID,
           courseId: d.courseId,
           courseCode,
           type: "resource",
@@ -266,10 +271,11 @@ export async function POST(req: Request) {
         { status: 403 }
       );
     }
-    const repCohortBadge = getRepCohortBadge(rep, cohorts);
-    const eligibleCohortIds = course
-      ? getEligibleCohortIdsForCourse(course, cohorts)
-      : [getEffectiveRepCohortId(rep)];
+    const repCohortId = getEffectiveRepCohortId(rep);
+    const targetCohortId =
+      rep.isSuperAdmin && d.targetCohortId ? d.targetCohortId : repCohortId;
+    const targetCohortObj = cohorts.find((c) => c.id === targetCohortId);
+    const repCohortBadge = targetCohortObj?.shortLabel || getRepCohortBadge(rep, cohorts);
     const courseCode = course?.code || d.courseId.toUpperCase();
     const nowISO = new Date().toISOString();
     const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "").trim();
@@ -315,9 +321,9 @@ export async function POST(req: Request) {
         const subsSnap = await db.collection("pushSubscriptions").get();
         const allSubs = subsSnap.docs.map((docSnap) => docSnap.data() as PushSubscriptionRecord);
         const targets = filterMatchingSubscriptions(allSubs, {
-          scope: "course",
+          scope: "cohort",
+          cohortId: targetCohortId,
           courseId: d.courseId,
-          eligibleCohortIds,
         });
 
         if (targets.length === 0) {
@@ -351,7 +357,9 @@ export async function POST(req: Request) {
 
       const alertData: Omit<AlertItem, "id"> = {
         date: getLagosTodayISO(),
-        scope: "course",
+        scope: "cohort",
+        cohortId: targetCohortId,
+        facultyId: targetCohortObj?.facultyId || rep.facultyId || DEFAULT_FACULTY_ID,
         courseId: d.courseId,
         courseCode,
         type: "resource",

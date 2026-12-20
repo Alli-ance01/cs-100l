@@ -75,13 +75,6 @@ export default function RepConsolePage() {
     );
   }, [currentRep, superAdminCohortId, platform.cohorts, platform.activeCohort]);
 
-  const effectiveFaculty = useMemo(
-    () =>
-      platform.faculties.find((f) => f.id === effectiveCohort.facultyId) ||
-      platform.activeFaculty,
-    [platform.faculties, effectiveCohort.facultyId, platform.activeFaculty]
-  );
-
   const data = useTimetableData({ cohortOverride: effectiveCohort });
   const { unreadCount } = useUnreadAlerts(data.alerts);
   const [reps, setReps] = useState<RepProfile[]>([]);
@@ -218,6 +211,21 @@ export default function RepConsolePage() {
       })),
     [platform.cohorts]
   );
+
+  const repVisibleAlerts = useMemo(() => {
+    if (!currentRep?.isFacultyAssistant && !currentRep?.isSuperAdmin) {
+      return data.alerts;
+    }
+    const map = new Map(data.alerts.map((a) => [a.id, a]));
+    data.allAlerts.forEach((a) => {
+      if (a.createdByUid === currentRep.uid) {
+        map.set(a.id, a);
+      }
+    });
+    return Array.from(map.values()).sort((a, b) =>
+      b.createdAt.localeCompare(a.createdAt)
+    );
+  }, [data.alerts, data.allAlerts, currentRep]);
 
   const perms = resolveRepPermissions(currentRep);
   const activeTab: RepTab =
@@ -376,6 +384,11 @@ export default function RepConsolePage() {
                   <span className="rounded-md bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-400 dark:bg-amber-400/15 dark:text-amber-300">
                     {getRepCohortBadge(currentRep, platform.cohorts)}
                   </span>
+                  {currentRep.isFacultyAssistant && !currentRep.isSuperAdmin ? (
+                    <span className="rounded-md bg-indigo-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                      Asst Faculty Rep
+                    </span>
+                  ) : null}
                   <UserCog className="h-3.5 w-3.5 text-slate-400 transition group-hover:text-amber-500" />
                 </div>
                 <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
@@ -503,6 +516,7 @@ export default function RepConsolePage() {
                 slots={data.slots}
                 overrides={data.overrides}
                 impromptu={data.impromptu}
+                targetCohortId={currentRep.isSuperAdmin ? effectiveCohort.id : undefined}
                 onPublished={handlePublished}
               />
             ) : null}
@@ -512,6 +526,7 @@ export default function RepConsolePage() {
                 getIdToken={getIdToken}
                 courses={data.courses}
                 tasks={data.tasks}
+                targetCohortId={currentRep.isSuperAdmin ? effectiveCohort.id : undefined}
                 onPublished={handlePublished}
               />
             ) : null}
@@ -521,6 +536,7 @@ export default function RepConsolePage() {
                 getIdToken={getIdToken}
                 courses={data.courses}
                 resources={data.resources}
+                targetCohortId={currentRep.isSuperAdmin ? effectiveCohort.id : undefined}
                 onPublished={handlePublished}
               />
             ) : null}
@@ -529,12 +545,14 @@ export default function RepConsolePage() {
               <AnnouncementManager
                 getIdToken={getIdToken}
                 courses={data.courses}
-                alerts={data.alerts}
+                alerts={repVisibleAlerts}
                 cohortId={effectiveCohort.id}
                 cohortLabel={effectiveCohort.shortLabel}
-                facultyId={effectiveFaculty.id}
-                facultyName={effectiveFaculty.name}
+                facultyId={effectiveCohort.facultyId}
+                cohorts={platform.cohorts}
+                currentRepUid={currentRep.uid}
                 isSuperAdmin={Boolean(currentRep.isSuperAdmin)}
+                isFacultyAssistant={Boolean(currentRep.isFacultyAssistant)}
                 onPublished={handlePublished}
               />
             ) : null}

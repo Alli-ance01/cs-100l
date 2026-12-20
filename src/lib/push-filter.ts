@@ -6,6 +6,7 @@ export interface ScopedPushTarget {
   courseId?: string;
   eligibleCohortIds?: string[];
   cohortId?: string;
+  targetCohortIds?: string[];
   facultyId?: string;
 }
 
@@ -14,7 +15,7 @@ export interface ScopedPushTarget {
  *
  * Supports both:
  * - Legacy call: `filterMatchingSubscriptions(subs, courseId)`
- * - Scoped call: `filterMatchingSubscriptions(subs, { scope, courseId, eligibleCohortIds, cohortId, facultyId })`
+ * - Scoped call: `filterMatchingSubscriptions(subs, { scope, courseId, eligibleCohortIds, cohortId, targetCohortIds, facultyId })`
  *
  * Legacy subscriptions without `cohortId` or `facultyId` default to CS 100L / Faculty of Computing.
  */
@@ -31,7 +32,7 @@ export function filterMatchingSubscriptions(
     });
   }
 
-  const { scope, courseId, eligibleCohortIds, cohortId, facultyId } = target;
+  const { scope, courseId, eligibleCohortIds, cohortId, targetCohortIds, facultyId } = target;
 
   if (scope === "faculty") {
     const targetFaculty = facultyId || DEFAULT_FACULTY_ID;
@@ -41,10 +42,17 @@ export function filterMatchingSubscriptions(
   }
 
   if (scope === "cohort") {
-    const targetCohort = cohortId || DEFAULT_COHORT_ID;
-    return subscriptions.filter(
-      (sub) => (sub.cohortId || DEFAULT_COHORT_ID) === targetCohort
-    );
+    const targetSet =
+      targetCohortIds && targetCohortIds.length > 0
+        ? new Set(targetCohortIds)
+        : new Set([cohortId || DEFAULT_COHORT_ID]);
+    return subscriptions.filter((sub) => {
+      const subCohort = sub.cohortId || DEFAULT_COHORT_ID;
+      if (!targetSet.has(subCohort)) return false;
+      if (!courseId) return true;
+      if (!sub.courseIds || sub.courseIds.length === 0) return true;
+      return sub.courseIds.includes(courseId);
+    });
   }
 
   // scope === "course"

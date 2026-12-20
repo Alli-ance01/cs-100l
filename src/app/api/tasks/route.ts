@@ -8,8 +8,9 @@ import {
 } from "@/lib/firebase-admin";
 import {
   canRepCollaborateOnCourse,
+  DEFAULT_FACULTY_ID,
+  doesCohortItemBelongToCohort,
   getEffectiveRepCohortId,
-  getEligibleCohortIdsForCourse,
   getRepCohortBadge,
 } from "@/lib/platform";
 import { filterMatchingSubscriptions } from "@/lib/push-filter";
@@ -27,6 +28,7 @@ export const maxDuration = 30;
 
 const CreateTaskSchema = z.object({
   courseId: z.string().min(1),
+  targetCohortId: z.string().min(1).max(60).optional(),
   title: z.string().min(2).max(140),
   kind: z.enum(["assignment", "lms_discussion", "activity", "quiz"]),
   dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -87,15 +89,17 @@ export async function POST(req: Request) {
         { status: 403 }
       );
     }
-    const repCohortBadge = getRepCohortBadge(rep, cohorts);
-    const eligibleCohortIds = course
-      ? getEligibleCohortIdsForCourse(course, cohorts)
-      : [getEffectiveRepCohortId(rep)];
+    const repCohortId = getEffectiveRepCohortId(rep);
+    const targetCohortId =
+      rep.isSuperAdmin && d.targetCohortId ? d.targetCohortId : repCohortId;
+    const targetCohortObj = cohorts.find((c) => c.id === targetCohortId);
+    const repCohortBadge = targetCohortObj?.shortLabel || getRepCohortBadge(rep, cohorts);
     const courseCode = course?.code || d.courseId.toUpperCase();
     const nowISO = new Date().toISOString();
     const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "").trim();
 
     const taskData: Omit<CourseTask, "id"> = {
+      cohortId: targetCohortId,
       courseId: d.courseId,
       courseCode,
       title: d.title.trim(),
@@ -141,9 +145,9 @@ export async function POST(req: Request) {
         const subsSnap = await db.collection("pushSubscriptions").get();
         const allSubs = subsSnap.docs.map((docSnap) => docSnap.data() as PushSubscriptionRecord);
         const targets = filterMatchingSubscriptions(allSubs, {
-          scope: "course",
+          scope: "cohort",
+          cohortId: targetCohortId,
           courseId: d.courseId,
-          eligibleCohortIds,
         });
 
         if (targets.length === 0) {
@@ -181,7 +185,9 @@ export async function POST(req: Request) {
 
     const alertData: Omit<AlertItem, "id"> = {
       date: getLagosTodayISO(),
-      scope: "course",
+      scope: "cohort",
+      cohortId: targetCohortId,
+      facultyId: targetCohortObj?.facultyId || rep.facultyId || DEFAULT_FACULTY_ID,
       courseId: d.courseId,
       courseCode,
       type: "task",
@@ -222,7 +228,7 @@ export async function POST(req: Request) {
 
 export async function PATCH(req: Request) {
   try {
-    const { db } = await verifyRepFromRequest(req);
+    const { rep, db } = await verifyRepFromRequest(req);
     const body = await req.json();
     const parsed = PatchTaskSchema.safeParse(body);
     if (!parsed.success) {
@@ -233,6 +239,19 @@ export async function PATCH(req: Request) {
     }
 
     const d = parsed.data;
+    const existingSnap = await db.collection("tasks").doc(d.id).get();
+    if (!existingSnap.exists) {
+      return NextResponse.json({ error: "Task not found." }, { status: 404 });
+    }
+    if (
+      !rep.isSuperAdmin &&
+      !doesCohortItemBelongToCohort(existingSnap.data() as { cohortId?: string }, getEffectiveRepCohortId(rep))
+    ) {
+      return NextResponse.json(
+        { error: "This task belongs to another department." },
+        { status: 403 }
+      );
+    }
     const updates: Record<string, unknown> = {};
 
     if (d.courseId !== undefined) {
@@ -275,6 +294,17 @@ export async function DELETE(req: Request) {
     const parsed = DeleteTaskSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid task id." }, { status: 400 });
+    }
+    const snap = await db.collection("tasks").doc(parsed.data.id).get();
+    if (
+      snap.exists &&
+      !rep.isSuperAdmin &&
+      !doesCohortItemBelongToCohort(snap.data() as { cohortId?: string }, getEffectiveRepCohortId(rep))
+    ) {
+      return NextResponse.json(
+        { error: "You cannot delete a task from another department." },
+        { status: 403 }
+      );
     }
     await db.collection("tasks").doc(parsed.data.id).delete();
     return NextResponse.json({ ok: true });

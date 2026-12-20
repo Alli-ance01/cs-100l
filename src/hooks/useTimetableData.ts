@@ -6,6 +6,7 @@ import { usePlatform } from "@/components/PlatformProvider";
 import { getFirebaseClient, isFirebaseClientConfigured } from "@/lib/firebase-client";
 import {
   doesAlertBelongToCohort,
+  doesCohortItemBelongToCohort,
   doesOpenDeskBelongToCohort,
   getCohortCourses,
 } from "@/lib/platform";
@@ -40,6 +41,7 @@ export interface TimetableDataState {
   tasks: CourseTask[];
   resources: CourseResource[];
   alerts: AlertItem[];
+  allAlerts: AlertItem[];
   openDeskPublic: OpenDeskPublicItem[];
 }
 
@@ -178,7 +180,7 @@ export function useTimetableData(options?: UseTimetableDataOptions): TimetableDa
     const resourcesQuery = query(
       collection(db, "resources"),
       orderBy("createdAt", "desc"),
-      limit(200)
+      limit(1500)
     );
     const unsubResources = onSnapshot(
       resourcesQuery,
@@ -250,30 +252,39 @@ export function useTimetableData(options?: UseTimetableDataOptions): TimetableDa
     [courses]
   );
 
+  // Weekly timetable, live overrides, impromptu sessions, tasks, notices, and OpenDesk
+  // are strictly department-specific (cohortId). ONLY the Library (resources) is shared
+  // across cohorts via the shared 100L course pool (courseIdSet).
   const slots = useMemo(
-    () => (targetCohort ? allSlots.filter((s) => courseIdSet.has(s.courseId)) : allSlots),
-    [allSlots, targetCohort, courseIdSet]
+    () =>
+      targetCohort
+        ? allSlots.filter((s) => doesCohortItemBelongToCohort(s, targetCohort.id))
+        : allSlots,
+    [allSlots, targetCohort]
   );
 
   const overrides = useMemo(
     () =>
       targetCohort
-        ? allOverrides.filter((o) => courseIdSet.has(o.courseId))
+        ? allOverrides.filter((o) => doesCohortItemBelongToCohort(o, targetCohort.id))
         : allOverrides,
-    [allOverrides, targetCohort, courseIdSet]
+    [allOverrides, targetCohort]
   );
 
   const impromptu = useMemo(
     () =>
       targetCohort
-        ? allImpromptu.filter((i) => courseIdSet.has(i.courseId))
+        ? allImpromptu.filter((i) => doesCohortItemBelongToCohort(i, targetCohort.id))
         : allImpromptu,
-    [allImpromptu, targetCohort, courseIdSet]
+    [allImpromptu, targetCohort]
   );
 
   const tasks = useMemo(
-    () => (targetCohort ? allTasks.filter((t) => courseIdSet.has(t.courseId)) : allTasks),
-    [allTasks, targetCohort, courseIdSet]
+    () =>
+      targetCohort
+        ? allTasks.filter((t) => doesCohortItemBelongToCohort(t, targetCohort.id))
+        : allTasks,
+    [allTasks, targetCohort]
   );
 
   const resources = useMemo(
@@ -315,6 +326,7 @@ export function useTimetableData(options?: UseTimetableDataOptions): TimetableDa
     tasks,
     resources,
     alerts,
+    allAlerts,
     openDeskPublic,
   };
 }

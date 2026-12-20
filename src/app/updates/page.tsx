@@ -111,6 +111,10 @@ export default function UpdatesPage() {
               <span className="rounded-md bg-indigo-600 px-2 py-0.5 text-[10px] font-extrabold uppercase text-white">
                 Faculty Notice
               </span>
+            ) : alert.targetCohortIds && alert.targetCohortIds.length > 0 ? (
+              <span className="rounded-md bg-indigo-100 px-2 py-0.5 text-[10px] font-extrabold uppercase text-indigo-900 dark:bg-indigo-500/20 dark:text-indigo-300">
+                Faculty Rep
+              </span>
             ) : null}
             <span
               className={`rounded-md px-2 py-0.5 text-[11px] font-extrabold uppercase ${badgeColor}`}

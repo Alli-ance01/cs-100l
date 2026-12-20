@@ -229,36 +229,38 @@ export function getEligibleCohortIdsForCourse(
 }
 
 export function doesAlertBelongToCohort(
-  alert: Pick<AlertItem, "scope" | "cohortId" | "facultyId" | "courseId" | "type">,
+  alert: Pick<AlertItem, "scope" | "cohortId" | "targetCohortIds" | "facultyId" | "courseId" | "type">,
   cohort: Pick<Cohort, "id" | "facultyId"> | null | undefined,
-  cohortCourseIds: Set<string>
+  // Kept optional for backward compatibility with callers; department notices & class alerts are cohort-scoped.
+  _cohortCourseIds?: Set<string>
 ): boolean {
+  void _cohortCourseIds;
   if (!cohort) return true;
 
   if (alert.scope === "faculty") {
     return (alert.facultyId || DEFAULT_FACULTY_ID) === cohort.facultyId;
   }
 
-  if (alert.scope === "cohort") {
-    return (alert.cohortId || DEFAULT_COHORT_ID) === cohort.id;
+  if (alert.targetCohortIds && alert.targetCohortIds.length > 0) {
+    return alert.targetCohortIds.includes(cohort.id);
   }
 
-  if (alert.scope === "course" || (!alert.scope && alert.courseId)) {
-    if (!alert.courseId) {
-      return (alert.cohortId || DEFAULT_COHORT_ID) === cohort.id;
-    }
-    return cohortCourseIds.has(alert.courseId);
-  }
-
-  // Legacy general or opendesk alert without explicit scope -> default cohort
+  // Department-specific notices, live class alerts, and task alerts (legacy docs default to CSC 100L)
   return (alert.cohortId || DEFAULT_COHORT_ID) === cohort.id;
+}
+
+export function doesCohortItemBelongToCohort(
+  item: { cohortId?: string },
+  cohortId: string
+): boolean {
+  return (item.cohortId || DEFAULT_COHORT_ID) === cohortId;
 }
 
 export function doesOpenDeskBelongToCohort(
   item: Pick<OpenDeskSubmission | OpenDeskPublicItem, "cohortId">,
   cohortId: string
 ): boolean {
-  return (item.cohortId || DEFAULT_COHORT_ID) === cohortId;
+  return doesCohortItemBelongToCohort(item, cohortId);
 }
 
 export function getEffectiveRepCohortId(

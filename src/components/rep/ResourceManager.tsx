@@ -13,6 +13,7 @@ import {
   Pencil,
   Pin,
   Plus,
+  Search,
   Share2,
   Trash2,
   Video,
@@ -33,6 +34,7 @@ interface ResourceManagerProps {
   getIdToken: () => Promise<string>;
   courses: Course[];
   resources: CourseResource[];
+  targetCohortId?: string;
   onPublished: (res: {
     pushSentCount: number;
     pushWarning?: string;
@@ -65,6 +67,7 @@ export function ResourceManager({
   getIdToken,
   courses,
   resources,
+  targetCohortId,
   onPublished,
 }: ResourceManagerProps) {
   const toast = useToast();
@@ -80,6 +83,8 @@ export function ResourceManager({
   const [errorMsg, setErrorMsg] = useState("");
 
   const [filterCourseId, setFilterCourseId] = useState("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [visibleCount, setVisibleCount] = useState(25);
   const [pinningId, setPinningId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -145,15 +150,29 @@ export function ResourceManager({
   const bulkParsed = useMemo(() => parseBulkResourceText(bulkText), [bulkText]);
 
   const filteredResources = useMemo(() => {
-    const list =
+    let list =
       filterCourseId === "all"
         ? resources
         : resources.filter((r) => r.courseId === filterCourseId);
+    const q = searchQuery.trim().toLowerCase();
+    if (q) {
+      list = list.filter(
+        (r) =>
+          r.title.toLowerCase().includes(q) ||
+          r.courseCode.toLowerCase().includes(q) ||
+          (r.description || "").toLowerCase().includes(q)
+      );
+    }
     return list.slice().sort((a, b) => {
       if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
       return b.createdAt.localeCompare(a.createdAt);
     });
-  }, [resources, filterCourseId]);
+  }, [resources, filterCourseId, searchQuery]);
+
+  const paginatedResources = useMemo(
+    () => filteredResources.slice(0, visibleCount),
+    [filteredResources, visibleCount]
+  );
 
   const openEditModal = (item: CourseResource) => {
     setEditingItem(item);
@@ -243,6 +262,7 @@ export function ResourceManager({
         body: JSON.stringify({
           mode: "bulk",
           courseId: effectiveCourse,
+          ...(targetCohortId ? { targetCohortId } : {}),
           defaultCategory: bulkCategory,
           items: bulkParsed.items.map((item) => ({
             title: item.title,
@@ -295,6 +315,7 @@ export function ResourceManager({
         },
         body: JSON.stringify({
           courseId: effectiveCourse,
+          ...(targetCohortId ? { targetCohortId } : {}),
           category,
           title: title.trim(),
           url: url.trim(),
@@ -524,13 +545,31 @@ export function ResourceManager({
           <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
             Uploaded Materials ({filteredResources.length})
           </h3>
-          <div className="w-48">
-            <CustomSelect
-              value={filterCourseId}
-              onChange={setFilterCourseId}
-              options={filterCourseOptions}
-              placeholder="Filter course"
-            />
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <div className="relative flex-1 sm:w-52 sm:flex-none">
+              <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setVisibleCount(25);
+                }}
+                placeholder="Search files..."
+                className={`${INPUT_CLS} pl-8 py-1.5 text-xs`}
+              />
+            </div>
+            <div className="w-44">
+              <CustomSelect
+                value={filterCourseId}
+                onChange={(v) => {
+                  setFilterCourseId(v);
+                  setVisibleCount(25);
+                }}
+                options={filterCourseOptions}
+                placeholder="Filter course"
+              />
+            </div>
           </div>
         </div>
 
@@ -539,7 +578,8 @@ export function ResourceManager({
             No study materials uploaded in this view yet.
           </div>
         ) : (
-          filteredResources.map((item) => {
+          <>
+          {paginatedResources.map((item) => {
             const resolved = resolveResourceLink(item.url);
             const shareText = [
               `📚 *${item.courseCode} — ${item.title}*`,
@@ -659,7 +699,17 @@ export function ResourceManager({
                 </div>
               </div>
             );
-          })
+          })}
+          {filteredResources.length > paginatedResources.length ? (
+            <button
+              type="button"
+              onClick={() => setVisibleCount((prev) => prev + 25)}
+              className="flex w-full items-center justify-center rounded-xl border border-slate-200 bg-white py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              Show 25 more ({filteredResources.length - paginatedResources.length} remaining)
+            </button>
+          ) : null}
+          </>
         )}
       </div>
 

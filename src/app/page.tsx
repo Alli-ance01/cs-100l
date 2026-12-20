@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, Calendar, Check, ChevronRight, Pin } from "lucide-react";
+import { Bell, Check, ChevronLeft, ChevronRight, Pin } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/AppShell";
@@ -10,6 +10,7 @@ import { FirebaseSetupBanner } from "@/components/FirebaseSetupBanner";
 import { NowNextCard } from "@/components/NowNextCard";
 import { PushAlertBar } from "@/components/PushAlertBar";
 import { useToast } from "@/components/ToastProvider";
+import { CustomDatePicker } from "@/components/ui/CustomDatePicker";
 import { SkeletonList } from "@/components/ui/SkeletonList";
 import { VenueSheet } from "@/components/VenueSheet";
 import { WelcomeOnboardingModal } from "@/components/WelcomeOnboardingModal";
@@ -18,9 +19,10 @@ import { usePersonalTasks } from "@/hooks/usePersonalTasks";
 import { useTimetableData } from "@/hooks/useTimetableData";
 import { useUnreadAlerts } from "@/hooks/useUnreadAlerts";
 import {
+  addDaysToISO,
   formatHumanDate,
   formatRelativeTime,
-  getDateISOForWeekdayInLagosWeek,
+  getAcademicWeekDatesForISO,
   getDayOfWeekFromISO,
   getLagosClock12h,
   getLagosNowMinutes,
@@ -43,7 +45,7 @@ export default function HomePage() {
   const [todayISO, setTodayISO] = useState(() => getLagosTodayISO());
   const [nowMinutes, setNowMinutes] = useState(() => getLagosNowMinutes());
   const [clockLabel, setClockLabel] = useState(() => getLagosClock12h());
-  const [selectedDay, setSelectedDay] = useState<"today" | number>("today");
+  const [selectedDateISO, setSelectedDateISO] = useState(() => getLagosTodayISO());
   const [activeVenue, setActiveVenue] = useState<{
     venue: Venue | null;
     customVenueName?: string;
@@ -54,13 +56,10 @@ export default function HomePage() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const dateParam = params.get("date");
-    if (dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) && dateParam !== todayISO) {
-      const dow = getDayOfWeekFromISO(dateParam);
-      if (dow >= 1 && dow <= 6) {
-        queueMicrotask(() => setSelectedDay(dow));
-      }
+    if (dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)) {
+      queueMicrotask(() => setSelectedDateISO(dateParam));
     }
-  }, [todayISO]);
+  }, []);
 
   // Refresh Lagos clock every 30s so Now/Next countdown stays accurate
   useEffect(() => {
@@ -73,26 +72,22 @@ export default function HomePage() {
   }, []);
 
   const todayDow = useMemo(() => getDayOfWeekFromISO(todayISO), [todayISO]);
+  const activeDateISO = selectedDateISO;
 
-  const activeDateISO = useMemo(() => {
-    if (selectedDay === "today") return todayISO;
-    return getDateISOForWeekdayInLagosWeek(selectedDay);
-  }, [selectedDay, todayISO]);
+  // Academic Mon..Sat week pills for the currently viewed date (on Sunday -> upcoming Mon..Sat!)
+  const weekDays = useMemo(
+    () => getAcademicWeekDatesForISO(selectedDateISO),
+    [selectedDateISO]
+  );
 
-  // Identify which weekdays in the current week have active live overrides or impromptu classes
-  const daysWithAlerts = useMemo(() => {
-    const flagged = new Set<number>();
-    const weekDates = new Map<string, number>();
-    for (let d = 1; d <= 6; d++) {
-      weekDates.set(getDateISOForWeekdayInLagosWeek(d), d);
-    }
+  // Exact YYYY-MM-DD dates that have active live overrides or posted classes
+  const datesWithAlerts = useMemo(() => {
+    const flagged = new Set<string>();
     data.overrides.forEach((o) => {
-      const d = weekDates.get(o.date);
-      if (d && o.status !== "normal") flagged.add(d);
+      if (o.status !== "normal") flagged.add(o.date);
     });
     data.impromptu.forEach((imp) => {
-      const d = weekDates.get(imp.date);
-      if (d) flagged.add(d);
+      flagged.add(imp.date);
     });
     return flagged;
   }, [data.overrides, data.impromptu]);
@@ -175,8 +170,9 @@ export default function HomePage() {
   );
 
   const handlePreviewNextDay = () => {
-    const nextDay = todayDow >= 5 ? 1 : todayDow + 1;
-    setSelectedDay(nextDay);
+    // Saturday -> jump to Monday (+2); Sunday or Mon–Fri -> jump to tomorrow (+1)
+    const offset = todayDow === 6 ? 2 : 1;
+    setSelectedDateISO(addDaysToISO(todayISO, offset));
   };
 
   if (!data.configured) {
@@ -271,55 +267,93 @@ export default function HomePage() {
           onOpenFilter={() => setFilterOpen(true)}
         />
 
-        {/* Day Switcher */}
+        {/* Day Switcher (Mon–Sat of selected week; on Sunday shows upcoming Mon–Sat) */}
         <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1">
           <button
             type="button"
-            onClick={() => setSelectedDay("today")}
+            onClick={() => setSelectedDateISO(todayISO)}
             className={`relative shrink-0 rounded-xl px-3.5 py-2 text-[12.5px] font-semibold transition active:scale-95 ${
-              selectedDay === "today"
+              activeDateISO === todayISO
                 ? "bg-slate-900 text-white shadow-xs dark:bg-amber-400 dark:text-slate-950"
                 : "border border-slate-200/80 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-slate-300 dark:hover:bg-white/[0.07]"
             }`}
           >
             Today
-            {daysWithAlerts.has(todayDow) ? (
+            {datesWithAlerts.has(todayISO) ? (
               <span className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-amber-400 dark:bg-slate-950" />
             ) : null}
           </button>
-          {[1, 2, 3, 4, 5, 6].map((dayNum) => {
-            const hasAlert = daysWithAlerts.has(dayNum);
+          {weekDays.map((day) => {
+            const isActive = activeDateISO === day.dateISO;
+            const hasAlert = datesWithAlerts.has(day.dateISO);
             return (
               <button
-                key={dayNum}
+                key={day.dateISO}
                 type="button"
-                onClick={() => setSelectedDay(dayNum)}
-                className={`relative shrink-0 rounded-xl px-3.5 py-2 text-[12.5px] font-semibold transition active:scale-95 ${
-                  selectedDay === dayNum
+                onClick={() => setSelectedDateISO(day.dateISO)}
+                className={`relative shrink-0 rounded-xl px-3 py-2 text-[12.5px] font-semibold transition active:scale-95 ${
+                  isActive
                     ? "bg-slate-900 text-white shadow-xs dark:bg-amber-400 dark:text-slate-950"
                     : "border border-slate-200/80 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-slate-300 dark:hover:bg-white/[0.07]"
                 }`}
               >
-                {SHORT_DAY_NAMES[dayNum]}
+                <span>{SHORT_DAY_NAMES[day.dayOfWeek]}</span>
+                <span
+                  className={`ml-1 font-mono text-[10.5px] ${
+                    isActive ? "opacity-75" : "text-slate-400 dark:text-slate-500"
+                  }`}
+                >
+                  {day.dayNumber}
+                </span>
                 {hasAlert ? (
-                  <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-amber-500" />
+                  <span
+                    className={`ml-1.5 inline-block h-1.5 w-1.5 rounded-full ${
+                      isActive ? "bg-amber-400 dark:bg-slate-950" : "bg-amber-500"
+                    }`}
+                  />
                 ) : null}
               </button>
             );
           })}
         </div>
 
-        {/* Date Header */}
-        <div className="flex items-center justify-between px-0.5">
-          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            <Calendar className="h-3.5 w-3.5" />
-            <span>{formatHumanDate(activeDateISO)}</span>
+        {/* Manual Date Picker & Prev/Next Day Controls */}
+        <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setSelectedDateISO(addDaysToISO(activeDateISO, -1))}
+              className="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200/80 bg-white text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 active:scale-95 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-slate-300 dark:hover:bg-white/[0.08]"
+              title="Previous day"
+              aria-label="Previous day"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+
+            <CustomDatePicker
+              value={activeDateISO}
+              onChange={setSelectedDateISO}
+              compact
+              className="w-40 sm:w-44"
+            />
+
+            <button
+              type="button"
+              onClick={() => setSelectedDateISO(addDaysToISO(activeDateISO, 1))}
+              className="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200/80 bg-white text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 active:scale-95 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-slate-300 dark:hover:bg-white/[0.08]"
+              title="Next day"
+              aria-label="Next day"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+
             {activeDateISO === todayISO ? (
-              <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] text-slate-800 dark:bg-slate-800 dark:text-amber-300">
-                TODAY
+              <span className="hidden rounded-md bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-bold uppercase text-slate-700 dark:bg-slate-800 dark:text-amber-300 sm:inline-block">
+                Today
               </span>
             ) : null}
           </div>
+
           <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
             {displayedSessions.length}{" "}
             {displayedSessions.length === 1 ? "class" : "classes"}

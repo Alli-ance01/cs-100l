@@ -63,6 +63,7 @@ export default function ResourcesPage() {
   const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null);
   const [searchText, setSearchText] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<"all" | ResourceCategory>("all");
+  const [visibleLimit, setVisibleLimit] = useState(30);
   const [previewItem, setPreviewItem] = useState<CourseResource | null>(null);
 
   // Support deep link /resources?course=mth-101
@@ -98,13 +99,11 @@ export default function ResourcesPage() {
 
   const searchQuery = searchText.trim().toLowerCase();
 
-  const visibleResources = useMemo(() => {
+  // Base list before category chip filter (used to show accurate counts per category pill)
+  const scopedResources = useMemo(() => {
     let list = data.resources;
     if (selectedCourseId) {
       list = list.filter((r) => r.courseId === selectedCourseId);
-    }
-    if (categoryFilter !== "all") {
-      list = list.filter((r) => r.category === categoryFilter);
     }
     if (searchQuery) {
       list = list.filter(
@@ -114,11 +113,39 @@ export default function ResourcesPage() {
           (r.description || "").toLowerCase().includes(searchQuery)
       );
     }
+    return list;
+  }, [data.resources, selectedCourseId, searchQuery]);
+
+  const categoryCounts = useMemo(() => {
+    const counts: Record<ResourceCategory, number> = {
+      lecture_note: 0,
+      textbook: 0,
+      past_questions: 0,
+      lab_manual: 0,
+      video: 0,
+      other: 0,
+    };
+    scopedResources.forEach((r) => {
+      counts[r.category] = (counts[r.category] || 0) + 1;
+    });
+    return counts;
+  }, [scopedResources]);
+
+  const visibleResources = useMemo(() => {
+    const list =
+      categoryFilter === "all"
+        ? scopedResources
+        : scopedResources.filter((r) => r.category === categoryFilter);
     return list.slice().sort((a, b) => {
       if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
       return b.createdAt.localeCompare(a.createdAt);
     });
-  }, [data.resources, selectedCourseId, categoryFilter, searchQuery]);
+  }, [scopedResources, categoryFilter]);
+
+  const paginatedResources = useMemo(
+    () => visibleResources.slice(0, visibleLimit),
+    [visibleResources, visibleLimit]
+  );
 
   if (!data.configured) {
     return (
@@ -269,6 +296,7 @@ export default function ResourcesPage() {
                 onClick={() => {
                   setSelectedCourseId(null);
                   setCategoryFilter("all");
+                  setVisibleLimit(30);
                 }}
                 className="mb-1 inline-flex items-center gap-1 text-xs font-extrabold text-amber-600 hover:underline dark:text-amber-400"
               >
@@ -304,7 +332,10 @@ export default function ResourcesPage() {
           <input
             type="search"
             value={searchText}
-            onChange={(e) => setSearchText(e.target.value)}
+            onChange={(e) => {
+              setSearchText(e.target.value);
+              setVisibleLimit(30);
+            }}
             placeholder={
               selectedCourse
                 ? `Search ${selectedCourse.code} notes, textbooks, past questions...`
@@ -345,7 +376,11 @@ export default function ResourcesPage() {
                         <button
                           key={course.id}
                           type="button"
-                          onClick={() => setSelectedCourseId(course.id)}
+                          onClick={() => {
+                            setSelectedCourseId(course.id);
+                            setCategoryFilter("all");
+                            setVisibleLimit(30);
+                          }}
                           className="cs-surface group flex items-center justify-between gap-3 rounded-2xl p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-slate-400/70 active:scale-[0.98] dark:hover:border-amber-400/50"
                         >
                           <div className="min-w-0">
@@ -388,29 +423,39 @@ export default function ResourcesPage() {
             <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1">
               <button
                 type="button"
-                onClick={() => setCategoryFilter("all")}
+                onClick={() => {
+                  setCategoryFilter("all");
+                  setVisibleLimit(30);
+                }}
                 className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
                   categoryFilter === "all"
                     ? "bg-slate-900 text-white dark:bg-amber-400 dark:text-slate-950"
                     : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
                 }`}
               >
-                All
+                All ({scopedResources.length})
               </button>
-              {(Object.keys(CATEGORY_META) as ResourceCategory[]).map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setCategoryFilter(cat)}
-                  className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
-                    categoryFilter === cat
-                      ? "bg-slate-900 text-white dark:bg-amber-400 dark:text-slate-950"
-                      : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-                  }`}
-                >
-                  {CATEGORY_META[cat].label}
-                </button>
-              ))}
+              {(Object.keys(CATEGORY_META) as ResourceCategory[]).map((cat) => {
+                const count = categoryCounts[cat] || 0;
+                if (count === 0 && categoryFilter !== cat) return null;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => {
+                      setCategoryFilter(cat);
+                      setVisibleLimit(30);
+                    }}
+                    className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                      categoryFilter === cat
+                        ? "bg-slate-900 text-white dark:bg-amber-400 dark:text-slate-950"
+                        : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                    }`}
+                  >
+                    {CATEGORY_META[cat].label} ({count})
+                  </button>
+                );
+              })}
             </div>
 
             {data.loading ? (
@@ -427,7 +472,18 @@ export default function ResourcesPage() {
                 </p>
               </div>
             ) : (
-              <div className="space-y-3">{visibleResources.map(renderResourceCard)}</div>
+              <div className="space-y-3">
+                {paginatedResources.map(renderResourceCard)}
+                {visibleResources.length > paginatedResources.length ? (
+                  <button
+                    type="button"
+                    onClick={() => setVisibleLimit((prev) => prev + 30)}
+                    className="cs-surface flex w-full items-center justify-center rounded-2xl py-3 text-xs font-bold text-slate-700 transition hover:border-amber-400/50 hover:text-slate-900 dark:text-slate-200 dark:hover:text-amber-300"
+                  >
+                    Show more ({visibleResources.length - paginatedResources.length} remaining)
+                  </button>
+                ) : null}
+              </div>
             )}
           </div>
         )}

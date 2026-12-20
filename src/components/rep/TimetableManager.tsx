@@ -10,7 +10,7 @@ import { Toggle } from "@/components/ui/Toggle";
 import { getFriendlyErrorMessage } from "@/lib/errors";
 import { getFirebaseClient } from "@/lib/firebase-client";
 import { getPlatformLabel, PLATFORM_LABELS } from "@/lib/platforms";
-import { getCourseEffectivePoolId } from "@/lib/platform";
+import { DEFAULT_COHORT_ID, getCourseEffectivePoolId } from "@/lib/platform";
 import { DAY_NAMES, formatTime12h } from "@/lib/time";
 import type {
   Cohort,
@@ -130,8 +130,11 @@ export function TimetableManager({
     setSavingSlot(true);
     try {
       const dayNum = Number(slotDay);
-      const id = `d${dayNum}-${effectiveCourse}-${slotStart.replace(":", "")}`;
+      const cohortId = activeCohort?.id || DEFAULT_COHORT_ID;
+      const prefix = cohortId !== DEFAULT_COHORT_ID ? `${cohortId}_` : "";
+      const id = `${prefix}d${dayNum}-${effectiveCourse}-${slotStart.replace(":", "")}`;
       await setDoc(doc(client.db, "scheduleSlots", id), {
+        cohortId,
         dayOfWeek: dayNum,
         startTime: slotStart,
         endTime: slotEnd,
@@ -160,12 +163,6 @@ export function TimetableManager({
   };
 
   const handleDeleteSlot = async (slotId: string) => {
-    const slot = slots.find((s) => s.id === slotId);
-    const slotCourse = slot ? courses.find((c) => c.id === slot.courseId) : null;
-    if (slotCourse && getCourseEffectivePoolId(slotCourse) && !canEditShared) {
-      toast.info("Shared faculty timetable slots are centrally protected.");
-      return;
-    }
     const key = `slot_${slotId}`;
     if (confirmDeleteKey !== key) {
       setConfirmDeleteKey(key);

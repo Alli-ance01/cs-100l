@@ -93,6 +93,35 @@ describe("push subscription course filtering", () => {
       }).map((s) => s.id)
     ).toEqual(["csc-100-all", "sen-100-all", "sen-200-all"]);
 
+    // Multi-department HQ notice targets ONLY selected cohorts
+    expect(
+      filterMatchingSubscriptions(multiSubs, {
+        scope: "cohort",
+        targetCohortIds: ["computing-csc-100", "computing-sen-100"],
+      }).map((s) => s.id)
+    ).toEqual(["csc-100-all", "sen-100-all"]);
+
+    // Cohort-scoped course update respects course filter inside that single cohort only
+    const cohortCourseSubs: PushSubscriptionRecord[] = [
+      ...multiSubs,
+      {
+        id: "csc-100-bio-only",
+        endpoint: "https://push.example/csc-bio",
+        keys: { p256dh: "9", auth: "0" },
+        cohortId: "computing-csc-100",
+        facultyId: "computing",
+        courseIds: ["bio-101"],
+        updatedAt: "2026-12-18T00:00:00Z",
+      },
+    ];
+    expect(
+      filterMatchingSubscriptions(cohortCourseSubs, {
+        scope: "cohort",
+        cohortId: "computing-csc-100",
+        courseId: "mth-101",
+      }).map((s) => s.id)
+    ).toEqual(["csc-100-all"]);
+
     // Shared 100L course hits CSC 100L + SEN 100L, NOT SEN 200L or Science
     expect(
       filterMatchingSubscriptions(multiSubs, {

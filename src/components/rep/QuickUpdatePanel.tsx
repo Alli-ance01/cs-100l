@@ -51,6 +51,7 @@ interface QuickUpdatePanelProps {
   slots: ScheduleSlot[];
   overrides: DayOverride[];
   impromptu: ImpromptuSession[];
+  targetCohortId?: string;
   onPublished: (res: {
     pushSentCount: number;
     pushWarning?: string;
@@ -68,6 +69,7 @@ export function QuickUpdatePanel({
   slots,
   overrides,
   impromptu,
+  targetCohortId,
   onPublished,
 }: QuickUpdatePanelProps) {
   const toast = useToast();
@@ -155,7 +157,10 @@ export function QuickUpdatePanel({
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          ...payload,
+          ...(targetCohortId ? { targetCohortId } : {}),
+        }),
       });
       const raw = await res.text();
       const json = raw ? JSON.parse(raw) : {};

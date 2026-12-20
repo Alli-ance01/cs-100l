@@ -10,8 +10,8 @@ import {
   canRepCollaborateOnCourse,
   DEFAULT_COHORT_ID,
   DEFAULT_FACULTY_ID,
+  doesCohortItemBelongToCohort,
   getEffectiveRepCohortId,
-  getEligibleCohortIdsForCourse,
   getRepCohortBadge,
 } from "@/lib/platform";
 import { getPlatformLabel } from "@/lib/platforms";
@@ -46,6 +46,7 @@ const PublishSchema = z.discriminatedUnion("mode", [
   z.object({
     mode: z.literal("override"),
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    targetCohortId: z.string().min(1).max(60).optional(),
     slotId: z.string().min(1),
     status: z.enum([
       "normal",
@@ -70,6 +71,7 @@ const PublishSchema = z.discriminatedUnion("mode", [
     mode: z.literal("impromptu"),
     impromptuId: z.string().min(1).optional(),
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    targetCohortId: z.string().min(1).max(60).optional(),
     courseId: z.string().min(1),
     title: z.string().min(2).max(120),
     kind: z.enum(["class", "test", "tutorial"]),
@@ -93,6 +95,7 @@ const PublishSchema = z.discriminatedUnion("mode", [
     courseId: z.string().optional(),
     scope: z.enum(["cohort", "faculty", "course"]).optional(),
     targetCohortId: z.string().min(1).max(60).optional(),
+    targetCohortIds: z.array(z.string().min(1).max(60)).min(1).max(30).optional(),
     targetFacultyId: z.string().min(1).max(60).optional(),
     pinned: z.boolean().optional(),
     linkUrl: z.string().url().optional(),
@@ -131,18 +134,26 @@ export async function POST(req: Request) {
     const data = parsed.data;
     const { cohorts, faculties } = await loadPlatformRegistry(db);
     const repCohortId = getEffectiveRepCohortId(rep);
-    const repCohortObj = cohorts.find((c) => c.id === repCohortId);
-    const repCohortBadge = getRepCohortBadge(rep, cohorts);
+    const canBroadcastFaculty = Boolean(rep.isSuperAdmin || rep.isFacultyAssistant);
+    const effectiveCohortId =
+      canBroadcastFaculty && data.mode === "general" && data.targetCohortId
+        ? data.targetCohortId
+        : rep.isSuperAdmin && data.targetCohortId
+        ? data.targetCohortId
+        : repCohortId;
+    const effectiveCohortObj = cohorts.find((c) => c.id === effectiveCohortId);
+    let repCohortBadge =
+      effectiveCohortObj?.shortLabel || getRepCohortBadge(rep, cohorts);
 
     const dateISO = data.date || getLagosTodayISO();
     const nowISO = new Date().toISOString();
     const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "").trim();
 
     let isSilentEdit = false;
-    let alertScope: AlertScope = "course";
-    let alertCohortId = repCohortId;
-    let alertFacultyId = repCohortObj?.facultyId || rep.facultyId || DEFAULT_FACULTY_ID;
-    let eligibleCohortIds: string[] = [repCohortId];
+    let alertScope: AlertScope = "cohort";
+    let alertCohortId = effectiveCohortId;
+    let alertTargetCohortIds: string[] | undefined;
+    let alertFacultyId = effectiveCohortObj?.facultyId || rep.facultyId || DEFAULT_FACULTY_ID;
     let courseId = "";
     let courseCode = "";
     let courseTitle = "";
@@ -170,6 +181,13 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: "Schedule slot not found." }, { status: 404 });
       }
       const slot = { id: slotSnap.id, ...(slotSnap.data() as Omit<ScheduleSlot, "id">) };
+      const slotCohortId = slot.cohortId || DEFAULT_COHORT_ID;
+      if (!rep.isSuperAdmin && slotCohortId !== repCohortId) {
+        return NextResponse.json(
+          { error: "This timetable slot belongs to another department." },
+          { status: 403 }
+        );
+      }
       courseId = slot.courseId;
 
       const [courseSnap, defaultVenueSnap, newVenueSnap] = await Promise.all([
@@ -189,10 +207,8 @@ export async function POST(req: Request) {
           { status: 403 }
         );
       }
-      alertScope = "course";
-      eligibleCohortIds = course
-        ? getEligibleCohortIdsForCourse(course, cohorts)
-        : [repCohortId];
+      alertScope = "cohort";
+      alertCohortId = slotCohortId;
       const defaultVenue = defaultVenueSnap?.exists
         ? (defaultVenueSnap.data() as Venue)
         : null;
@@ -221,6 +237,7 @@ export async function POST(req: Request) {
         details = `${startTime}–${endTime}${oldVenueName ? ` at ${oldVenueName}` : ""}`;
       } else {
         await overrideRef.set({
+          cohortId: slotCohortId,
           date: dateISO,
           slotId: slot.id,
           courseId: slot.courseId,
@@ -297,10 +314,8 @@ export async function POST(req: Request) {
           { status: 403 }
         );
       }
-      alertScope = "course";
-      eligibleCohortIds = course
-        ? getEligibleCohortIdsForCourse(course, cohorts)
-        : [repCohortId];
+      alertScope = "cohort";
+      alertCohortId = effectiveCohortId;
       const venue = venueSnap?.exists ? (venueSnap.data() as Venue) : null;
 
       courseCode = course?.code || data.courseId.toUpperCase();
@@ -324,6 +339,7 @@ export async function POST(req: Request) {
 
       const isImpromptu = Boolean(data.isImpromptu);
       const sessionPayload = {
+        cohortId: effectiveCohortId,
         date: dateISO,
         courseId: data.courseId,
         title: impromptuTitle,
@@ -353,6 +369,13 @@ export async function POST(req: Request) {
           return NextResponse.json(
             { error: "Posted class session no longer exists." },
             { status: 404 }
+          );
+        }
+        const existingData = existingSnap.data() as { cohortId?: string };
+        if (!rep.isSuperAdmin && !doesCohortItemBelongToCohort(existingData, repCohortId)) {
+          return NextResponse.json(
+            { error: "This posted class belongs to another department." },
+            { status: 403 }
           );
         }
         await existingRef.set(sessionPayload, { merge: true });
@@ -388,17 +411,37 @@ export async function POST(req: Request) {
       courseId = data.courseId || "";
 
       if (data.scope === "faculty") {
-        if (!rep.isSuperAdmin) {
+        if (!canBroadcastFaculty) {
           return NextResponse.json(
-            { error: "Only Super Admin can send faculty-wide notices." },
+            { error: "Only the Faculty Rep or Assistant Faculty Rep can send faculty-wide notices." },
             { status: 403 }
           );
         }
         alertScope = "faculty";
-        alertFacultyId = data.targetFacultyId || alertFacultyId;
+        alertFacultyId =
+          rep.isSuperAdmin && data.targetFacultyId ? data.targetFacultyId : alertFacultyId;
         const facObj = faculties.find((f) => f.id === alertFacultyId);
         courseId = "";
         courseCode = facObj?.shortName ? `${facObj.shortName} Faculty` : "Faculty";
+        repCohortBadge = rep.isSuperAdmin ? "Faculty Rep" : "Asst Faculty Rep";
+      } else if (data.targetCohortIds && data.targetCohortIds.length > 0) {
+        if (!canBroadcastFaculty) {
+          return NextResponse.json(
+            { error: "Only the Faculty Rep or Assistant Faculty Rep can target other departments." },
+            { status: 403 }
+          );
+        }
+        const uniqueIds = Array.from(new Set(data.targetCohortIds));
+        alertScope = "cohort";
+        alertTargetCohortIds = uniqueIds;
+        alertCohortId = uniqueIds[0] || effectiveCohortId;
+        const labels = uniqueIds.map(
+          (id) => cohorts.find((c) => c.id === id)?.shortLabel || id
+        );
+        courseId = "";
+        courseCode =
+          labels.length <= 3 ? labels.join(" · ") : `${labels.length} Departments`;
+        repCohortBadge = rep.isSuperAdmin ? "Faculty Rep" : "Asst Faculty Rep";
       } else if (courseId) {
         const courseSnap = await db.collection("courses").doc(courseId).get();
         const course = courseSnap.exists ? (courseSnap.data() as Course) : null;
@@ -408,15 +451,13 @@ export async function POST(req: Request) {
             { status: 403 }
           );
         }
-        alertScope = "course";
-        eligibleCohortIds = course
-          ? getEligibleCohortIdsForCourse(course, cohorts)
-          : [repCohortId];
+        // Department-specific course notice: only goes to students in this rep's cohort
+        alertScope = "cohort";
+        alertCohortId = effectiveCohortId;
         courseCode = course?.code || courseId.toUpperCase();
       } else {
         alertScope = "cohort";
-        alertCohortId =
-          rep.isSuperAdmin && data.targetCohortId ? data.targetCohortId : repCohortId;
+        alertCohortId = effectiveCohortId;
         const targetCoh = cohorts.find((c) => c.id === alertCohortId);
         alertFacultyId = targetCoh?.facultyId || alertFacultyId;
         courseCode = targetCoh?.shortLabel || repCohortBadge;
@@ -469,8 +510,8 @@ export async function POST(req: Request) {
         const targets = filterMatchingSubscriptions(allSubs, {
           scope: alertScope,
           courseId: courseId || undefined,
-          eligibleCohortIds,
           cohortId: alertCohortId,
+          targetCohortIds: alertTargetCohortIds,
           facultyId: alertFacultyId,
         });
 
@@ -538,6 +579,7 @@ export async function POST(req: Request) {
       date: dateISO,
       scope: alertScope,
       ...(alertScope === "cohort" ? { cohortId: alertCohortId } : {}),
+      ...(alertTargetCohortIds?.length ? { targetCohortIds: alertTargetCohortIds } : {}),
       facultyId: alertFacultyId,
       ...(courseId ? { courseId } : {}),
       ...(courseCode ? { courseCode } : {}),
@@ -598,14 +640,20 @@ export async function PATCH(req: Request) {
     }
     const existingAlert = existingSnap.data() as AlertItem;
     if (!rep.isSuperAdmin) {
-      if (existingAlert.scope === "faculty") {
+      const isOwnFacultyNotice =
+        Boolean(rep.isFacultyAssistant) && existingAlert.createdByUid === rep.uid;
+      if (
+        (existingAlert.scope === "faculty" ||
+          (existingAlert.targetCohortIds && existingAlert.targetCohortIds.length > 0)) &&
+        !isOwnFacultyNotice
+      ) {
         return NextResponse.json(
-          { error: "Only Super Admin can edit faculty-wide notices." },
+          { error: "Only the Faculty Rep or the notice author can edit this notice." },
           { status: 403 }
         );
       }
       if (
-        existingAlert.scope === "cohort" &&
+        !isOwnFacultyNotice &&
         (existingAlert.cohortId || DEFAULT_COHORT_ID) !== getEffectiveRepCohortId(rep)
       ) {
         return NextResponse.json(
@@ -623,13 +671,14 @@ export async function PATCH(req: Request) {
     if (d.headline !== undefined) updates.headline = d.headline.trim();
     if (d.details !== undefined) updates.details = d.details.trim();
 
-    if (d.courseId !== undefined) {
+    if (d.courseId !== undefined && existingAlert.scope !== "faculty") {
       if (d.courseId.trim()) {
         const courseSnap = await db.collection("courses").doc(d.courseId).get();
         const courseCode = courseSnap.exists
           ? (courseSnap.data() as Course).code
           : d.courseId.toUpperCase();
-        updates.scope = "course";
+        updates.scope = "cohort";
+        updates.cohortId = existingAlert.cohortId || getEffectiveRepCohortId(rep);
         updates.courseId = d.courseId;
         updates.courseCode = courseCode;
       } else {
@@ -689,13 +738,16 @@ export async function DELETE(req: Request) {
     const snap = await db.collection("alerts").doc(parsed.data.id).get();
     if (snap.exists && !rep.isSuperAdmin) {
       const existingAlert = snap.data() as AlertItem;
+      const isOwnFacultyNotice =
+        Boolean(rep.isFacultyAssistant) && existingAlert.createdByUid === rep.uid;
       if (
-        existingAlert.scope === "faculty" ||
-        (existingAlert.scope === "cohort" &&
+        !isOwnFacultyNotice &&
+        (existingAlert.scope === "faculty" ||
+          (existingAlert.targetCohortIds && existingAlert.targetCohortIds.length > 0) ||
           (existingAlert.cohortId || DEFAULT_COHORT_ID) !== getEffectiveRepCohortId(rep))
       ) {
         return NextResponse.json(
-          { error: "You cannot delete a notice from another department." },
+          { error: "You cannot delete a notice from another department or HQ." },
           { status: 403 }
         );
       }

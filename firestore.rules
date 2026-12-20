@@ -83,37 +83,50 @@ service cloud.firestore {
       allow write: if canManageSetup();
     }
 
+    function repCohortId() {
+      let rep = get(/databases/$(database)/documents/reps/$(request.auth.uid)).data;
+      return ('cohortId' in rep && rep.cohortId != null && rep.cohortId != '')
+        ? rep.cohortId
+        : 'computing-csc-100';
+    }
+
+    function docCohortId(data) {
+      return ('cohortId' in data && data.cohortId != null && data.cohortId != '')
+        ? data.cohortId
+        : 'computing-csc-100';
+    }
+
     match /scheduleSlots/{slotId} {
       allow read: if true;
+      // Timetable slots are strictly department-specific; each department's setup rep manages only their own cohort's slots.
       allow write: if isSuperAdmin() || (canManageSetup() && (
-        sharedSetupUnlocked() ||
-        (
-          request.resource != null &&
-          exists(/databases/$(database)/documents/courses/$(request.resource.data.courseId)) &&
-          !isSharedCourseData(get(/databases/$(database)/documents/courses/$(request.resource.data.courseId)).data)
-        ) ||
-        (
-          request.resource == null &&
-          resource != null &&
-          exists(/databases/$(database)/documents/courses/$(resource.data.courseId)) &&
-          !isSharedCourseData(get(/databases/$(database)/documents/courses/$(resource.data.courseId)).data)
-        )
+        (resource == null || docCohortId(resource.data) == repCohortId()) &&
+        (request.resource == null || docCohortId(request.resource.data) == repCohortId())
       ));
     }
 
     match /dayOverrides/{overrideId} {
       allow read: if true;
-      allow write: if isActiveRep();
+      allow write: if isSuperAdmin() || (isActiveRep() && (
+        (resource == null || docCohortId(resource.data) == repCohortId()) &&
+        (request.resource == null || docCohortId(request.resource.data) == repCohortId())
+      ));
     }
 
     match /impromptuSessions/{sessionId} {
       allow read: if true;
-      allow write: if isActiveRep();
+      allow write: if isSuperAdmin() || (isActiveRep() && (
+        (resource == null || docCohortId(resource.data) == repCohortId()) &&
+        (request.resource == null || docCohortId(request.resource.data) == repCohortId())
+      ));
     }
 
     match /tasks/{taskId} {
       allow read: if true;
-      allow write: if isActiveRep();
+      allow write: if isSuperAdmin() || (isActiveRep() && (
+        (resource == null || docCohortId(resource.data) == repCohortId()) &&
+        (request.resource == null || docCohortId(request.resource.data) == repCohortId())
+      ));
     }
 
     match /resources/{resourceId} {

@@ -17,6 +17,7 @@ import {
 } from "@/lib/platform";
 import { DEFAULT_ASSISTANT_PERMISSIONS } from "@/lib/rep-permissions";
 import type {
+  AlertItem,
   Cohort,
   Department,
   Faculty,
@@ -75,6 +76,7 @@ const HqActionSchema = z.discriminatedUnion("action", [
     name: z.string().min(2).max(80),
     role: z.enum(["lead_rep", "assistant_rep"]),
     cohortId: z.string().min(1),
+    isFacultyAssistant: z.boolean().optional(),
     password: z.string().min(6).max(128).optional(),
     title: z.string().max(60).optional(),
   }),
@@ -83,6 +85,7 @@ const HqActionSchema = z.discriminatedUnion("action", [
     uid: z.string().min(1),
     active: z.boolean().optional(),
     role: z.enum(["lead_rep", "assistant_rep"]).optional(),
+    isFacultyAssistant: z.boolean().optional(),
     cohortId: z.string().min(1).optional(),
     newPassword: z.string().min(6).max(128).optional(),
   }),
@@ -146,16 +149,29 @@ export async function GET(req: Request) {
     const { rep, db } = await verifySuperAdminFromRequest(req);
     await ensureSeededRegistry(db);
 
-    const [registry, repsSnap, subsSnap, deskSnap, coursesSnap, telemetrySnap, contactsSnap] =
-      await Promise.all([
-        loadPlatformRegistry(db),
-        db.collection("reps").orderBy("createdAt", "asc").get(),
-        db.collection("pushSubscriptions").get(),
-        db.collection("openDeskSubmissions").get(),
-        db.collection("courses").get(),
-        db.collection("deviceTelemetry").orderBy("lastSeenAt", "desc").limit(300).get(),
-        db.collection("repContacts").get(),
-      ]);
+    const [
+      registry,
+      repsSnap,
+      subsSnap,
+      deskSnap,
+      coursesSnap,
+      telemetrySnap,
+      contactsSnap,
+      alertsSnap,
+    ] = await Promise.all([
+      loadPlatformRegistry(db),
+      db.collection("reps").orderBy("createdAt", "asc").get(),
+      db.collection("pushSubscriptions").get(),
+      db.collection("openDeskSubmissions").get(),
+      db.collection("courses").get(),
+      db.collection("deviceTelemetry").orderBy("lastSeenAt", "desc").limit(300).get(),
+      db.collection("repContacts").get(),
+      db.collection("alerts").orderBy("createdAt", "desc").limit(40).get(),
+    ]);
+
+    const hqNotices: AlertItem[] = alertsSnap.docs
+      .map((d) => ({ id: d.id, ...(d.data() as Omit<AlertItem, "id">) }))
+      .filter((a) => a.type === "general" || a.scope === "faculty");
 
     const repContacts: RepContact[] = contactsSnap.docs
       .map((d) => ({ id: d.id, ...(d.data() as Omit<RepContact, "id">) }))
@@ -240,6 +256,7 @@ export async function GET(req: Request) {
       ...registry,
       reps,
       repContacts,
+      hqNotices,
       stats: {
         totalSubscribers: subsSnap.size,
         totalCourses: coursesSnap.size,
@@ -442,6 +459,7 @@ export async function POST(req: Request) {
 
       const existingRepSnap = await db.collection("reps").doc(userRecord.uid).get();
       const existingSuper = existingRepSnap.exists && Boolean(existingRepSnap.data()?.isSuperAdmin);
+      const isFacultyAssistant = Boolean(d.isFacultyAssistant);
 
       const repData: Omit<RepProfile, "uid"> = {
         name,
@@ -449,13 +467,28 @@ export async function POST(req: Request) {
         role: d.role,
         title:
           d.title?.trim() ||
-          (d.role === "lead_rep" ? `${cohort.shortLabel} Course Rep` : `${cohort.shortLabel} Assistant Rep`),
+          (isFacultyAssistant
+            ? "Assistant Faculty Rep"
+            : d.role === "lead_rep"
+            ? `${cohort.shortLabel} Course Rep`
+            : `${cohort.shortLabel} Assistant Rep`),
         cohortId: cohort.id,
         facultyId: cohort.facultyId,
         departmentCode: dept?.code || cohort.departmentId.toUpperCase(),
         cohortLabel: cohort.shortLabel,
         ...(existingSuper ? { isSuperAdmin: true } : {}),
-        ...(d.role === "assistant_rep" ? { permissions: DEFAULT_ASSISTANT_PERMISSIONS } : {}),
+        isFacultyAssistant,
+        ...(d.role === "assistant_rep"
+          ? {
+              permissions: isFacultyAssistant
+                ? {
+                    ...DEFAULT_ASSISTANT_PERMISSIONS,
+                    canSendPush: true,
+                    canDeleteContent: true,
+                  }
+                : DEFAULT_ASSISTANT_PERMISSIONS,
+            }
+          : {}),
         active: true,
         createdAt: existingRepSnap.exists
           ? (existingRepSnap.data()?.createdAt as string) || nowISO
@@ -489,6 +522,19 @@ export async function POST(req: Request) {
         }
       }
       if (d.role) updates.role = d.role;
+      if (typeof d.isFacultyAssistant === "boolean") {
+        updates.isFacultyAssistant = d.isFacultyAssistant;
+        if (d.isFacultyAssistant) {
+          const existingPerms =
+            (targetSnap.data()?.permissions as Record<string, boolean> | undefined) ||
+            DEFAULT_ASSISTANT_PERMISSIONS;
+          updates.permissions = {
+            ...existingPerms,
+            canSendPush: true,
+            canDeleteContent: true,
+          };
+        }
+      }
       if (d.cohortId) {
         const { cohorts, departments } = await loadPlatformRegistry(db);
         const cohort = cohorts.find((c) => c.id === d.cohortId);

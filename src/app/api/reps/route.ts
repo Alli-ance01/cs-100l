@@ -8,6 +8,8 @@ import {
 } from "@/lib/firebase-admin";
 import {
   DEFAULT_COHORT_ID,
+  DEFAULT_FACULTY_ID,
+  doesAlertBelongToCohort,
   doesOpenDeskBelongToCohort,
   getEffectiveRepCohortId,
   getRepCohortBadge,
@@ -133,7 +135,12 @@ export async function GET(req: Request) {
 
     const totalPushesDelivered = recentAlertsSnap.docs.reduce((sum, docSnap) => {
       const alert = docSnap.data() as AlertItem;
-      if (alert.scope === "cohort" && (alert.cohortId || DEFAULT_COHORT_ID) !== activeCohortId) {
+      if (
+        !doesAlertBelongToCohort(alert, {
+          id: activeCohortId,
+          facultyId: rep.facultyId || DEFAULT_FACULTY_ID,
+        })
+      ) {
         return sum;
       }
       return sum + (typeof alert.pushSentCount === "number" ? alert.pushSentCount : 0);

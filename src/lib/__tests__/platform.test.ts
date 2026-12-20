@@ -7,6 +7,7 @@ import {
   DEFAULT_FACULTIES,
   DEFAULT_PLATFORM_CONFIG,
   doesAlertBelongToCohort,
+  doesCohortItemBelongToCohort,
   doesCourseBelongToCohort,
   doesOpenDeskBelongToCohort,
   getEligibleCohortIdsForCourse,
@@ -178,10 +179,12 @@ describe("multi-department platform registry & scoping", () => {
     ).toBe(true);
   });
 
-  it("isolates department notices & OpenDesk items while delivering faculty-wide notices", () => {
+  it("isolates department notices, tasks, slots & OpenDesk while delivering Faculty & multi-dept HQ notices", () => {
+    const cyb100 = DEFAULT_COHORTS.find((c) => c.id === "computing-cyb-100")!;
     const cscCourses = new Set(["mth-101"]);
     const senCourses = new Set(["mth-101"]);
 
+    // Department notice stays strictly in CSC 100L
     expect(
       doesAlertBelongToCohort(
         { scope: "cohort", cohortId: "computing-csc-100", type: "general" },
@@ -196,6 +199,24 @@ describe("multi-department platform registry & scoping", () => {
         senCourses
       )
     ).toBe(false);
+
+    // Virtual link / class update from CSC 100L stays strictly in CSC 100L (does NOT leak to SEN 100L)
+    expect(
+      doesAlertBelongToCohort(
+        { scope: "cohort", cohortId: "computing-csc-100", courseId: "mth-101", type: "virtual_link" },
+        csc100,
+        cscCourses
+      )
+    ).toBe(true);
+    expect(
+      doesAlertBelongToCohort(
+        { scope: "cohort", cohortId: "computing-csc-100", courseId: "mth-101", type: "virtual_link" },
+        sen100,
+        senCourses
+      )
+    ).toBe(false);
+
+    // Faculty-wide HQ notice reaches every department in the faculty
     expect(
       doesAlertBelongToCohort(
         { scope: "faculty", facultyId: "computing", type: "general" },
@@ -205,13 +226,29 @@ describe("multi-department platform registry & scoping", () => {
     ).toBe(true);
     expect(
       doesAlertBelongToCohort(
-        { scope: "course", courseId: "mth-101", type: "virtual_link" },
-        sen100,
+        { scope: "faculty", facultyId: "computing", type: "general" },
+        cyb100,
         senCourses
       )
     ).toBe(true);
 
-    // Legacy OpenDesk item without cohortId belongs only to CSC 100L
+    // Selected-departments HQ notice reaches ONLY the chosen departments
+    const jointNotice = {
+      scope: "cohort" as const,
+      cohortId: "computing-csc-100",
+      targetCohortIds: ["computing-csc-100", "computing-sen-100"],
+      type: "general" as const,
+    };
+    expect(doesAlertBelongToCohort(jointNotice, csc100)).toBe(true);
+    expect(doesAlertBelongToCohort(jointNotice, sen100)).toBe(true);
+    expect(doesAlertBelongToCohort(jointNotice, cyb100)).toBe(false);
+
+    // Cohort-scoped slots, overrides, impromptu sessions, tasks & OpenDesk items stay isolated
+    expect(doesCohortItemBelongToCohort({}, "computing-csc-100")).toBe(true);
+    expect(doesCohortItemBelongToCohort({}, "computing-sen-100")).toBe(false);
+    expect(
+      doesCohortItemBelongToCohort({ cohortId: "computing-sen-100" }, "computing-sen-100")
+    ).toBe(true);
     expect(doesOpenDeskBelongToCohort({}, "computing-csc-100")).toBe(true);
     expect(doesOpenDeskBelongToCohort({}, "computing-sen-100")).toBe(false);
     expect(

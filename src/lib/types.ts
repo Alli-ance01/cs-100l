@@ -76,6 +76,7 @@ export interface RepProfile {
   departmentCode?: string;
   cohortLabel?: string;
   isSuperAdmin?: boolean;
+  isFacultyAssistant?: boolean;
   permissions?: Partial<RepPermissions>;
   active: boolean;
   createdAt: string;
@@ -115,6 +116,7 @@ export type VirtualPlatform =
 
 export interface ScheduleSlot {
   id: string;
+  cohortId?: string;
   dayOfWeek: number; // 1 = Mon ... 6 = Sat
   startTime: string; // "HH:MM" 24h WAT
   endTime: string; // "HH:MM" 24h WAT
@@ -139,6 +141,7 @@ export type OverrideStatus =
 
 export interface DayOverride {
   id: string; // `${date}_${slotId}`
+  cohortId?: string;
   date: string; // YYYY-MM-DD in Africa/Lagos
   slotId: string;
   courseId: string;
@@ -163,6 +166,7 @@ export type ImpromptuKind = "class" | "test" | "tutorial";
 
 export interface ImpromptuSession {
   id: string;
+  cohortId?: string;
   date: string; // YYYY-MM-DD in Africa/Lagos
   courseId: string;
   title: string;
@@ -202,6 +206,7 @@ export interface AlertItem {
   date: string;
   scope?: AlertScope;
   cohortId?: string;
+  targetCohortIds?: string[];
   facultyId?: string;
   courseId?: string;
   courseCode?: string;
@@ -227,6 +232,7 @@ export type TaskKind = "assignment" | "lms_discussion" | "activity" | "quiz";
 
 export interface CourseTask {
   id: string;
+  cohortId?: string;
   courseId: string;
   courseCode: string;
   title: string;

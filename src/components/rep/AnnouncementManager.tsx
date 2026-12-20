@@ -1,13 +1,14 @@
 "use client";
 
-import { Loader2, Megaphone, Pencil, Pin, Send, Trash2, X } from "lucide-react";
+import { Check, Loader2, Megaphone, Pencil, Pin, Send, Trash2, X } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useToast } from "@/components/ToastProvider";
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import { Toggle } from "@/components/ui/Toggle";
 import { getFriendlyErrorMessage } from "@/lib/errors";
 import { formatRelativeTime } from "@/lib/time";
-import type { AlertItem, Course } from "@/lib/types";
+import type { AlertItem, Cohort, Course } from "@/lib/types";
 
 interface AnnouncementManagerProps {
   getIdToken: () => Promise<string>;
@@ -16,8 +17,10 @@ interface AnnouncementManagerProps {
   cohortId?: string;
   cohortLabel?: string;
   facultyId?: string;
-  facultyName?: string;
+  cohorts?: Cohort[];
+  currentRepUid?: string;
   isSuperAdmin?: boolean;
+  isFacultyAssistant?: boolean;
   onPublished: (res: {
     pushSentCount: number;
     pushWarning?: string;
@@ -34,12 +37,20 @@ export function AnnouncementManager({
   alerts,
   cohortId,
   cohortLabel = "CS 100L",
-  facultyId,
-  facultyName = "Faculty of Computing",
+  facultyId = "computing",
+  cohorts = [],
+  currentRepUid,
   isSuperAdmin = false,
+  isFacultyAssistant = false,
   onPublished,
 }: AnnouncementManagerProps) {
   const toast = useToast();
+  const [audienceMode, setAudienceMode] = useState<"own_dept" | "select_depts" | "faculty">(
+    "own_dept"
+  );
+  const [selectedCohortIds, setSelectedCohortIds] = useState<string[]>(() =>
+    cohortId ? [cohortId] : []
+  );
   const [courseId, setCourseId] = useState("");
   const [headline, setHeadline] = useState("");
   const [details, setDetails] = useState("");
@@ -77,24 +88,15 @@ export function AnnouncementManager({
       {
         value: "",
         label: `All ${cohortLabel} Students`,
-        sublabel: "Department-wide notice",
+        sublabel: "Department-specific notice",
       },
-      ...(isSuperAdmin
-        ? [
-            {
-              value: "__faculty__",
-              label: `All ${facultyName}`,
-              sublabel: "Faculty-wide broadcast across all enabled departments",
-            },
-          ]
-        : []),
       ...courses.map((c) => ({
         value: c.id,
-        label: `Only ${c.code} Students`,
+        label: `${cohortLabel} · ${c.code}`,
         sublabel: c.title,
       })),
     ],
-    [courses, cohortLabel, facultyName, isSuperAdmin]
+    [courses, cohortLabel]
   );
 
   const openEditModal = (alert: AlertItem) => {
@@ -145,13 +147,37 @@ export function AnnouncementManager({
     }
   };
 
+  const facultyCohorts = useMemo(
+    () => cohorts.filter((c) => c.facultyId === facultyId),
+    [cohorts, facultyId]
+  );
+
+  const cohortShortLabelMap = useMemo(
+    () => new Map(cohorts.map((c) => [c.id, c.shortLabel])),
+    [cohorts]
+  );
+
+  const toggleTargetCohort = (id: string) => {
+    setSelectedCohortIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
   const handlePublish = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isFacultyAssistant && audienceMode === "select_depts" && selectedCohortIds.length === 0) {
+      const msg = "Select at least one department to receive this notice.";
+      setErrorMsg(msg);
+      toast.error(msg);
+      return;
+    }
     setErrorMsg("");
     setBusy(true);
     try {
       const token = await getIdToken();
-      const isFacultyWide = courseId === "__faculty__" && isSuperAdmin;
+      const sendingFaculty = isFacultyAssistant && audienceMode === "faculty";
+      const sendingSelectedDepts = isFacultyAssistant && audienceMode === "select_depts";
+
       const res = await fetch("/api/alerts/publish", {
         method: "POST",
         headers: {
@@ -162,13 +188,15 @@ export function AnnouncementManager({
           mode: "general",
           headline: headline.trim(),
           details: details.trim(),
-          scope: isFacultyWide ? "faculty" : courseId ? "course" : "cohort",
-          ...(isFacultyWide
+          scope: sendingFaculty ? "faculty" : "cohort",
+          ...(sendingFaculty
             ? { targetFacultyId: facultyId }
-            : !courseId && cohortId
-            ? { targetCohortId: cohortId }
-            : {}),
-          courseId: !isFacultyWide && courseId ? courseId : undefined,
+            : sendingSelectedDepts
+            ? { targetCohortIds: selectedCohortIds }
+            : {
+                ...(cohortId ? { targetCohortId: cohortId } : {}),
+                courseId: courseId || undefined,
+              }),
           pinned,
           linkUrl: linkUrl.trim() || undefined,
           linkLabel: linkLabel.trim() || undefined,
@@ -254,18 +282,109 @@ export function AnnouncementManager({
         onSubmit={handlePublish}
         className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900"
       >
-        <div className="flex items-center gap-2">
-          <Megaphone className="h-4 w-4 text-amber-500" />
-          <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-            Post Official Announcement
-          </h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Megaphone className="h-4 w-4 text-amber-500" />
+            <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+              {isFacultyAssistant ? "Send Departmental or Faculty Notice" : `Post ${cohortLabel} Notice`}
+            </h3>
+          </div>
+          {isSuperAdmin ? (
+            <Link
+              href="/hq"
+              className="text-[11px] font-semibold text-amber-600 hover:underline dark:text-amber-400"
+            >
+              Faculty / multi-dept notice? Open HQ →
+            </Link>
+          ) : null}
         </div>
 
-        <CustomSelect
-          value={courseId}
-          onChange={setCourseId}
-          options={audienceOptions}
-        />
+        {isFacultyAssistant && !isSuperAdmin ? (
+          <div className="space-y-2.5">
+            <div className="flex gap-1 rounded-xl bg-slate-100 p-1 text-xs font-semibold dark:bg-white/[0.06]">
+              {(
+                [
+                  { id: "own_dept", label: cohortLabel },
+                  { id: "select_depts", label: "Select Depts" },
+                  { id: "faculty", label: "Entire Faculty" },
+                ] as const
+              ).map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setAudienceMode(m.id)}
+                  className={`flex-1 rounded-lg py-1.5 transition ${
+                    audienceMode === m.id
+                      ? "bg-slate-900 text-white shadow-xs dark:bg-amber-400 dark:text-slate-950"
+                      : "text-slate-600 dark:text-slate-300"
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+
+            {audienceMode === "own_dept" ? (
+              <CustomSelect
+                value={courseId}
+                onChange={setCourseId}
+                options={audienceOptions}
+              />
+            ) : audienceMode === "select_depts" ? (
+              <div className="space-y-2 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-white/[0.08] dark:bg-white/[0.02]">
+                <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  <span>Pick target departments ({selectedCohortIds.length} selected)</span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCohortIds(facultyCohorts.map((c) => c.id))}
+                      className="text-amber-600 hover:underline dark:text-amber-400"
+                    >
+                      All
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCohortIds([])}
+                      className="hover:underline"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {facultyCohorts.map((c) => {
+                    const picked = selectedCohortIds.includes(c.id);
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => toggleTargetCohort(c.id)}
+                        className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold transition active:scale-95 ${
+                          picked
+                            ? "bg-slate-900 text-amber-400 dark:bg-amber-400 dark:text-slate-950"
+                            : "border border-slate-200 bg-white text-slate-600 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-300"
+                        }`}
+                      >
+                        {picked ? <Check className="h-3 w-3" /> : null}
+                        <span>{c.shortLabel}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-xl bg-indigo-50/80 px-3 py-2 text-xs font-semibold text-indigo-900 dark:bg-indigo-500/15 dark:text-indigo-200">
+                Broadcasts to every department in your faculty.
+              </div>
+            )}
+          </div>
+        ) : (
+          <CustomSelect
+            value={courseId}
+            onChange={setCourseId}
+            options={audienceOptions}
+          />
+        )}
 
         <input
           type="text"
@@ -335,7 +454,20 @@ export function AnnouncementManager({
         <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
           Recent Notices &amp; Alerts ({alerts.length})
         </h3>
-        {alerts.slice(0, 20).map((a) => (
+        {alerts.slice(0, 20).map((a) => {
+          const isHqNotice =
+            a.scope === "faculty" ||
+            Boolean(a.targetCohortIds && a.targetCohortIds.length > 0);
+          const isOwnNotice = Boolean(currentRepUid && a.createdByUid === currentRepUid);
+          const canManageThisAlert =
+            isSuperAdmin || !isHqNotice || (isFacultyAssistant && isOwnNotice);
+          const targetLabel =
+            a.targetCohortIds && a.targetCohortIds.length > 0
+              ? a.targetCohortIds
+                  .map((id) => cohortShortLabelMap.get(id) || id)
+                  .join(" · ")
+              : null;
+          return (
           <div
             key={a.id}
             className="flex items-start justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-900"
@@ -345,6 +477,15 @@ export function AnnouncementManager({
                 {a.pinned ? (
                   <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-900 dark:bg-amber-400/20 dark:text-amber-300">
                     PINNED
+                  </span>
+                ) : null}
+                {a.scope === "faculty" ? (
+                  <span className="rounded bg-indigo-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+                    FACULTY
+                  </span>
+                ) : targetLabel ? (
+                  <span className="rounded bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-400 dark:bg-amber-400/15 dark:text-amber-300">
+                    {targetLabel}
                   </span>
                 ) : null}
                 <span className="text-xs font-extrabold text-slate-900 dark:text-white">
@@ -360,6 +501,7 @@ export function AnnouncementManager({
               </div>
             </div>
 
+            {canManageThisAlert ? (
             <div className="flex shrink-0 items-center gap-1">
               <button
                 type="button"
@@ -408,8 +550,10 @@ export function AnnouncementManager({
                 {confirmDeleteId === a.id ? "Confirm?" : null}
               </button>
             </div>
+            ) : null}
           </div>
-        ))}
+          );
+        })}
       </div>
 
       {/* Edit Notice Modal */}

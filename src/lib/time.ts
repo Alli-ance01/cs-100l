@@ -73,7 +73,36 @@ export function getDayOfWeekFromISO(dateISO: string): number {
 }
 
 /**
- * Returns the YYYY-MM-DD date in the current Lagos week for a given dayOfWeek (1..6).
+ * Adds (or subtracts) calendar days to a YYYY-MM-DD string using pure UTC date math.
+ */
+export function addDaysToISO(dateISO: string, days: number): string {
+  const [y, m, d] = dateISO.split("-").map(Number);
+  const target = new Date(Date.UTC(y || 2026, (m || 1) - 1, (d || 1) + days));
+  return target.toISOString().slice(0, 10);
+}
+
+/**
+ * Returns Mon..Sat dates for the academic week containing `anchorDateISO`.
+ * On Sunday (day 7), returns the UPCOMING Mon..Sat week instead of the past week.
+ */
+export function getAcademicWeekDatesForISO(
+  anchorDateISO: string
+): Array<{ dayOfWeek: number; dateISO: string; dayNumber: number }> {
+  const currentDay = getDayOfWeekFromISO(anchorDateISO);
+  // Sunday (7) -> Monday is +1 day; Mon..Sat (1..6) -> Monday is -(currentDay - 1) days
+  const mondayOffset = currentDay === 7 ? 1 : 1 - currentDay;
+  const mondayISO = addDaysToISO(anchorDateISO, mondayOffset);
+
+  return [1, 2, 3, 4, 5, 6].map((dayOfWeek) => {
+    const dateISO = addDaysToISO(mondayISO, dayOfWeek - 1);
+    const dayNumber = Number(dateISO.slice(8, 10));
+    return { dayOfWeek, dateISO, dayNumber };
+  });
+}
+
+/**
+ * Returns the YYYY-MM-DD date in the active academic Lagos week for a given dayOfWeek (1..6).
+ * On Sunday, returns the upcoming Mon..Sat week rather than last week.
  */
 export function getDateISOForWeekdayInLagosWeek(
   targetDayOfWeek: number,
@@ -81,10 +110,8 @@ export function getDateISOForWeekdayInLagosWeek(
 ): string {
   const todayISO = getLagosTodayISO(referenceNow);
   const currentDay = getDayOfWeekFromISO(todayISO);
-  const [y, m, d] = todayISO.split("-").map(Number);
-  const diff = targetDayOfWeek - currentDay;
-  const target = new Date(Date.UTC(y, m - 1, d + diff));
-  return target.toISOString().slice(0, 10);
+  const diff = currentDay === 7 ? targetDayOfWeek : targetDayOfWeek - currentDay;
+  return addDaysToISO(todayISO, diff);
 }
 
 export function timeToMinutes(hhmm: string): number {

@@ -8,6 +8,7 @@ interface CustomDatePickerProps {
   value: string; // YYYY-MM-DD
   onChange: (nextISO: string) => void;
   className?: string;
+  compact?: boolean;
 }
 
 const WEEKDAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
@@ -44,6 +45,7 @@ export function CustomDatePicker({
   value,
   onChange,
   className = "",
+  compact = false,
 }: CustomDatePickerProps) {
   const todayISO = useMemo(() => getLagosTodayISO(), []);
   const parsed = useMemo(() => parseISO(value || todayISO), [value, todayISO]);
@@ -108,15 +110,19 @@ export function CustomDatePicker({
       <button
         type="button"
         onClick={handleToggle}
-        className="flex w-full items-center justify-between gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-left text-xs font-bold text-slate-900 outline-none transition hover:border-slate-400 focus:border-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:border-slate-600 dark:focus:border-amber-400"
+        className={`flex w-full items-center justify-between gap-2 rounded-xl border border-slate-300 bg-white text-left text-xs font-bold text-slate-900 outline-none transition hover:border-slate-400 focus:border-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:border-slate-600 dark:focus:border-amber-400 ${
+          compact ? "px-2.5 py-1.5" : "px-3 py-2"
+        }`}
       >
         <span className="inline-flex items-center gap-2 truncate">
           <CalendarIcon className="h-3.5 w-3.5 shrink-0 text-amber-500" />
           <span className="truncate">{formatHumanDate(value || todayISO)}</span>
         </span>
-        <span className="font-mono text-[10px] font-semibold text-slate-400">
-          {value || todayISO}
-        </span>
+        {!compact ? (
+          <span className="font-mono text-[10px] font-semibold text-slate-400">
+            {value || todayISO}
+          </span>
+        ) : null}
       </button>
 
       {open ? (
